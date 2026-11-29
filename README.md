@@ -29,7 +29,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. The browser asks for microphone access the first time you click **Speak**.
+Open http://localhost:3000. The browser asks for microphone access the first time you click **Speak** or turn on **Hands-free** (which listens continuously and sends each answer when you pause; `npm run dev` first copies its speech detector files to `frontend/public/vad/`).
 
 Checks:
 

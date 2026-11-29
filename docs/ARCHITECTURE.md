@@ -7,7 +7,8 @@ English tutor: Next.js frontend, FastAPI backend, LangGraph agent on Claude Haik
 ```
 ┌──────────────── Next.js (localhost:3000) ────────────────┐
 │ /  (profiles, lessons, progress)  /onboarding  /lesson/[id] │
-│ chat + microphone (MediaRecorder) + audio playback       │
+│ chat + microphone (MediaRecorder; hands-free: Silero VAD │
+│ in the browser) + audio playback                         │
 └───────────────┬──────────────────────────────────────────┘
                 │ REST + SSE (streamed replies)
 ┌───────────────▼──────── FastAPI (localhost:8000) ────────┐
@@ -191,7 +192,7 @@ Every learner message (typed, or a voice transcript) goes through `Moderator.che
 
 ## Voice flow
 
-1. The learner clicks **Speak**; the browser records with MediaRecorder (webm/opus) until **Stop**.
+1. The learner clicks **Speak**; the browser records with MediaRecorder (webm/opus) until **Stop**. In hands-free mode the answer is found automatically instead (see below).
 2. `POST /api/speech/transcribe` (multipart `audio`) → Whisper `large-v3-turbo`, English, no prompt → `{text}`. Where it runs depends on `STT_PROVIDER`:
    - `local`: `faster-whisper` in the backend process (VAD on);
    - `groq`: Groq's hosted Whisper (`app/infra/speech/groq_stt.py`), ≈ 1 s instead of 4–6 s on the server's CPU. If a Groq request fails, local Whisper (`WHISPER_MODEL`, `small` on the server) transcribes instead. Groq picks the format from the file name, so the upload is named after its magic bytes (`.webm` from Chrome/Android, `.mp4` from Safari/iOS).
@@ -200,6 +201,14 @@ Every learner message (typed, or a voice transcript) goes through `Moderator.che
 5. With **Voice on**, the reply is read aloud **while it streams**: the frontend splits the streamed text into sentences (`lib/sentences.ts`) and `useSpeaker` sends each finished sentence to `POST /api/speech/synthesize` → Kokoro (`af_heart`) → WAV. Synthesis requests run one at a time, in order, so the server always works on the earliest sentence; playback follows in the same order through one reused `<audio>` element. The first sentence plays about a second after it is written instead of after the whole reply is synthesized. Every tutor message also has a replay button (same sentence pipeline).
 
 - A text input is always available as an alternative to the microphone.
+- **Hands-free mode** (the "Hands-free" switch above the answer field, off by default and not remembered between lessons, so the microphone listens only after the learner asked for it):
+  - The Silero speech detector (`@ricky0123/vad-web`, model v6, ONNX Runtime in WebAssembly) runs in the browser on every 32 ms frame (`hooks/use-hands-free.ts`). Audio leaves the browser only when an answer is finished: the speech plus 0.4 s before it, as a 16 kHz 16-bit WAV, to the same `POST /api/speech/transcribe`.
+  - An answer ends after a pause the learner picks in the status line: 1, 1.5 (default) or 2.5 s (localStorage). Learners stop to find words, so the default is longer than in voice assistants.
+  - **Interrupting:** when the learner starts talking (400 ms of clear speech), the tutor's voice stops at once (`useSpeaker.stop`). While the tutor's voice plays, the detector's thresholds are stricter (speech probability 0.8 instead of 0.5), so what the browser's echo cancellation leaves of the tutor's voice is not taken for the learner. Headphones avoid echo entirely.
+  - The server takes one turn at a time (409 otherwise), so answers finished while the tutor is still writing wait in `LessonView` and go next, joined into one message. Transcriptions run one at a time, so answers keep their order.
+  - The microphone is released when the switch is turned off, while the lesson is being summarized, and while the tab is hidden. The audio context is created in the switch's click, because browsers only let audio contexts started by the user run.
+  - The detector files (the model, the audio worklet and ONNX Runtime's `.wasm`, ≈ 17 MB, ≈ 6 MB gzipped) load only when hands-free is first turned on. `scripts/copy-vad-assets.mjs` copies them from `node_modules` to `public/vad/` before `next dev` and `next build`, so they come from the site itself (the CSP allows no CDN) and match the installed versions. The CSP's `script-src` includes `'wasm-unsafe-eval'` for the WebAssembly; it allows no JavaScript `eval`.
+  - Tested in headless Chromium with a looped recording as the microphone (automatic sending, interrupting, queued answers, releasing the microphone). Not yet tried on real devices: echo cancellation with loudspeakers and iOS Safari, which may play the tutor's voice more quietly while the microphone is open.
 - Whisper keeps learner mistakes verbatim (tested: "I am work as developer since five years", "she have", "I have went"). An `initial_prompt` made it correct grammar, so none is used.
 - Both models run in the backend process on the GPU (`app/infra/speech/`); blocking calls run in threads, and the models load in a background task at startup (first run downloads them from Hugging Face, ≈ 2 GB). Speed on an RTX 5070 Ti: ≈ 0.05 s to synthesize a reply, ≈ 1 s to transcribe an answer.
 - CUDA: PyTorch (Kokoro) ships CUDA 13 libraries, but CTranslate2 (Whisper) needs CUDA 12 cuBLAS, provided by `nvidia-cublas-cu12` and preloaded in `app/infra/speech/cuda.py`. `av` is pinned below 16 for `faster-whisper` 1.2.

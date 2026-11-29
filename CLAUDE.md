@@ -31,7 +31,7 @@ More detail lives in other docs:
 | Moderation | Every learner message is checked by a local Hugging Face classifier (`unitary/unbiased-toxic-roberta`, CPU, ~30 ms) before the tutor sees it. Blocked: threats, hate, sexual messages, insults aimed at someone. Let through: frustration swearing, untargeted insults, quoted words; the tutor answers rudeness calmly. An LLM classifier is a documented alternative (better context, +0.5–1 s per message). Details: `docs/ARCHITECTURE.md` → Moderation. |
 | Lesson length | A countdown in the lesson header (wall clock from `Lesson.created_at`, no pause). The tutor knows the time: it wraps up in the last 20% (1–3 min); after the time is over, its next reply is a goodbye and the lesson ends by itself (summary). A silent learner is not interrupted: the page shows "Time's up" with "End lesson now". Details: `docs/ARCHITECTURE.md` → Lesson length. |
 | Corrections | Mentioned briefly and naturally in the reply. Full details (original → corrected + explanation) appear in a side panel. Each correction gives one natural version, never "A / B". |
-| Voice | Mic button (Speak/Stop). The transcript is **sent immediately**, with no edit step. Tutor replies are read aloud when "Voice on" is set (the default). Every tutor message has a replay button. Typing is always available too. |
+| Voice | Mic button (Speak/Stop). The transcript is **sent immediately**, with no edit step. Tutor replies are read aloud when "Voice on" is set (the default). Every tutor message has a replay button. Typing is always available too. A "Hands-free" switch (off by default, not remembered) listens continuously: a speech detector in the browser sends each answer after a pause (1/1.5/2.5 s, default 1.5 s) and stops the tutor's voice when the learner starts talking. Details: `docs/ARCHITECTURE.md` → Voice flow. |
 | Lesson end | An "End lesson" button triggers a summary and a progress update. Lessons left open are ended automatically at backend startup. |
 | Framework | Stay on LangGraph via LangChain's `create_agent`, not a hand-written graph and not plain LangChain. |
 | Hosting | Frontend on Vercel Hobby; backend in Docker (CPU only) on an Oracle Cloud Always Free ARM VM behind Caddy (HTTPS). GitHub Actions deploys `main` after tests pass. Details: `docs/DEPLOYMENT.md`. |
@@ -162,7 +162,7 @@ Three layers, with dependencies pointing inward: `api` → `domain` ← `infra`.
 | UI | React 19.3, TypeScript 5 (`strict`), Tailwind CSS 4. No component library: shared class names live in `src/components/ui.ts`. |
 | Visual design | Black, white, grey and one green. Colors are CSS variables in `app/globals.css` (`paper`, `ink`, `surface`, `line`, `muted`, `fern`, `fern-soft`, `danger`) with a dark-mode set; use them as Tailwind colors (`bg-surface`, `text-fern`), never raw palette classes like `zinc-*`. Green means practice and progress only: the speak button, corrected wording, the progress note, a completed lesson. Font: Atkinson Hyperlegible Next (`next/font`, chosen for letter legibility). Sentence-case labels, no uppercase eyebrows; hairlines and grey surfaces instead of shadowed cards; pills for actions, `rounded-xl` for fields, `rounded-3xl` for large surfaces. |
 | API types | `openapi-typescript` generates `src/lib/api/schema.d.ts` from the backend's OpenAPI schema. Never hand-write API types. |
-| Browser APIs | `MediaRecorder` (webm/opus, mp4 fallback) for the mic; an `Audio` element for TTS playback |
+| Browser APIs | `MediaRecorder` (webm/opus, mp4 fallback) for the mic; an `Audio` element for TTS playback; hands-free: `@ricky0123/vad-web` (Silero VAD v6 in ONNX Runtime Web, AudioWorklet), pinned to an exact version |
 | Runtime | Node 22 |
 
 ### Structure (`frontend/src/`)
@@ -171,11 +171,13 @@ Three layers, with dependencies pointing inward: `api` → `domain` ← `infra`.
 |---|---|
 | `app/page.tsx`, `app/onboarding/page.tsx`, `app/lesson/[id]/page.tsx` | Routes: home (the account's profile, progress, lessons), onboarding form, lesson |
 | `components/home/`, `components/onboarding/` | Home screen and onboarding form |
-| `components/lesson/` | `lesson-view` (orchestrates a lesson; ends it after a `time_up` event), `lesson-timer` (countdown + header progress bar; re-renders only itself every second; `wrapUpSeconds` mirrors the backend rule), `message-list` (bubbles + replay), `message-composer` (textarea, Speak/Stop, Send), `feedback-panel` (corrections + vocabulary), `lesson-summary-card` |
+| `components/lesson/` | `lesson-view` (orchestrates a lesson; ends it after a `time_up` event), `lesson-timer` (countdown + header progress bar; re-renders only itself every second; `wrapUpSeconds` mirrors the backend rule), `message-list` (bubbles + replay), `message-composer` (textarea, Speak/Stop, Send, Hands-free switch), `hands-free` (the switch and the hands-free status line: transcribes finished answers one at a time), `feedback-panel` (corrections + vocabulary), `lesson-summary-card` |
 | `components/backend-status.tsx` | A warning on the home screen, shown only when the server cannot be reached |
 | `components/brand.tsx`, `components/icons.tsx` | The logo (`Wordmark`), the top bar of regular pages (`AppHeader`), inline SVG icons |
 | `components/lesson/lesson-view.tsx` layout | Wide screens: conversation + notes column. Below `lg`: the notes open as a bottom sheet (`<dialog>`) from the header, with a green dot for unseen notes. The lesson summary is shown at the end of the conversation. |
-| `hooks/use-recorder.ts`, `hooks/use-speaker.ts` | Mic recording; TTS playback. `useSpeaker` reads text sentence by sentence (`startStream().push/finish` while a reply streams, `speak` for replay): synthesis requests run one at a time in order, playback follows through one reused `<audio>` element, and a generation counter drops cancelled work |
+| `hooks/use-recorder.ts`, `hooks/use-speaker.ts` | Mic recording; TTS playback. `useSpeaker` reads text sentence by sentence (`startStream().push/finish` while a reply streams, `speak` for replay): synthesis requests run one at a time in order, playback follows through one reused `<audio>` element, and a generation counter drops cancelled work. `playing` is true while the tutor's voice plays |
+| `hooks/use-hands-free.ts` | `useHandsFree`: loads the speech detector (dynamic import), opens the mic while `active`, reports `starting / listening / hearing / unavailable`, calls `onSpeech` (the learner started talking) and `onAnswer` (a finished answer as WAV); stricter thresholds while the tutor speaks |
+| `scripts/copy-vad-assets.mjs` | Copies the detector's model, worklet and ONNX Runtime `.wasm` from `node_modules` to `public/vad/` (gitignored); runs before `next dev` and `next build` |
 | `lib/sentences.ts` | `takeSentences` (split finished sentences off streamed text; skips short fragments and abbreviations like "Mr.") and `splitSentences` |
 | `lib/api/client.ts` | The `api` object (REST calls), `streamTutorTurn` (SSE parser), `ApiError` |
 | `lib/stored-value.ts` | `createStoredValue(key)`: localStorage plus `useSyncExternalStore`. Used by `session.ts` and `voice-settings.ts`. |
@@ -190,6 +192,12 @@ Three layers, with dependencies pointing inward: `api` → `domain` ← `infra`.
 - **Data access:** everything is client-side (`"use client"`) and talks to the backend at `NEXT_PUBLIC_API_URL` (`frontend/.env.local`). There are no Server Actions or route handlers.
 - **No native dialogs:** do not use `window.confirm`, `alert` or `prompt`. Browsers may block them (some in-app browsers always do, Chrome after "prevent additional dialogs"), and a blocked `confirm` returns `false` at once, so the action silently does nothing. Use a `<dialog>` opened with `showModal()`, like `EndLessonDialog` in `lesson-view.tsx`.
 - **Overlay placement:** the Next dev overlay and security toast sit at the bottom left, so keep important controls on the right side of the composer.
+- **Hands-free mode:**
+  - The detector files come from `public/vad/`, filled by `scripts/copy-vad-assets.mjs` (`npm run dev` / `npm run build` run it; plain `next dev` does not). After upgrading `@ricky0123/vad-web` or `onnxruntime-web`, check that the copied file names still match.
+  - The CSP needs `'wasm-unsafe-eval'` in `script-src` for the WebAssembly runtime.
+  - The `AudioContext` is created in the switch's click handler: one created later, outside a user gesture, may stay suspended.
+  - The server allows one turn per lesson at a time, so `LessonView.send` queues hands-free answers that finish while the tutor is answering and sends them, joined, after the turn.
+  - Tested only in headless Chromium with a fake microphone (`--use-file-for-fake-audio-capture`). Echo cancellation with loudspeakers and iOS Safari still need checking on real devices.
 - **npm audit:** the remaining audit findings are dev-only, in the lint dependencies. Do not run `npm audit fix --force`: it downgrades `eslint-config-next`.
 - **No frontend test suite yet.** To verify UI flows, use an ad-hoc `playwright-core` script with headless Chromium. Chromium flags `--use-fake-device-for-media-stream` and `--use-file-for-fake-audio-capture=<wav>` stand in for the microphone. These scripts are not committed.
 

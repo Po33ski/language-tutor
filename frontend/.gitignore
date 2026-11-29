@@ -40,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# hands-free speech detector files, copied from node_modules (scripts/copy-vad-assets.mjs)
+/public/vad/

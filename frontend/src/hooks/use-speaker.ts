@@ -20,6 +20,9 @@ export interface SpeechStream {
  */
 export function useSpeaker() {
   const [speakingText, setSpeakingText] = useState<string | null>(null);
+  // True from the first clip of a text until that text has finished or was stopped,
+  // including the short gaps while the next sentence is synthesized.
+  const [playing, setPlaying] = useState(false);
   // One audio element for every clip: once the browser allowed it to play, it keeps
   // playing later clips without a new user gesture (matters on iOS).
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -41,6 +44,7 @@ export function useSpeaker() {
     generationRef.current += 1;
     releaseClip();
     setSpeakingText(null);
+    setPlaying(false);
   }, [releaseClip]);
 
   /** Resolves when the clip ends or is stopped; rejects if the browser blocks playback. */
@@ -58,6 +62,7 @@ export function useSpeaker() {
       });
       audio.src = url;
       await audio.play();
+      setPlaying(true);
       await ended;
     },
     [releaseClip],
@@ -97,6 +102,7 @@ export function useSpeaker() {
           if (isCurrent()) {
             releaseClip();
             setSpeakingText(null);
+            setPlaying(false);
           }
         });
       },
@@ -115,5 +121,5 @@ export function useSpeaker() {
 
   useEffect(() => stop, [stop]);
 
-  return { speak, startStream, stop, speakingText };
+  return { speak, startStream, stop, speakingText, playing };
 }

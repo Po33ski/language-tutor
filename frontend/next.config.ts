@@ -6,10 +6,11 @@ const apiOrigin = new URL(process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8
 // Content Security Policy without nonces: nonces need fully dynamic rendering, which
 // Partial Prerendering (cacheComponents) does not allow. The key line is `connect-src`:
 // even an injected script could only talk to this site and our API, so it could not
-// send the session token anywhere else.
+// send the session token anywhere else. 'wasm-unsafe-eval' lets the hands-free speech
+// detector compile its WebAssembly runtime (served from /vad/); it allows no JavaScript eval.
 const contentSecurityPolicy = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' blob: data:",
   "media-src 'self' blob:",

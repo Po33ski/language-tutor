@@ -54,7 +54,12 @@ export function LessonView({ params }: { params: Promise<{ id: string }> }) {
   const [deadline, setDeadline] = useState<number | null>(null);
   const [timeUp, setTimeUp] = useState(false);
   const voiceEnabled = useVoiceEnabled();
-  const { speak, startStream, stop: stopSpeaking, speakingText } = useSpeaker();
+  const { speak, startStream, stop: stopSpeaking, speakingText, playing } = useSpeaker();
+  // Set while a turn (or a run of turns) is in progress.
+  const turnRunningRef = useRef(false);
+  // Hands-free answers spoken while the tutor was answering; they go next, as one message.
+  const queuedRef = useRef<string[]>([]);
+  const [queuedAnswers, setQueuedAnswers] = useState(0);
 
   // Read through a ref so toggling the voice does not recreate `runTurn` (which would
   // re-run the lesson loading effect).
@@ -76,8 +81,9 @@ export function LessonView({ params }: { params: Promise<{ id: string }> }) {
     }
   }, [lessonId]);
 
-  const runTurn = useCallback(
-    async (content: string | null) => {
+  /** One tutor reply. Resolves with true when it was the tutor's goodbye (time is over). */
+  const streamReply = useCallback(
+    async (content: string | null): Promise<boolean> => {
       setError(null);
       setDraft("");
       let reply = "";
@@ -123,14 +129,40 @@ export function LessonView({ params }: { params: Promise<{ id: string }> }) {
           voice.finish(reply);
         }
       }
-      // The tutor said goodbye, or the learner asked to end during this reply: end the
-      // lesson now, so its summary appears.
-      if (closing || endAfterTurnRef.current) {
-        endAfterTurnRef.current = false;
-        void finishLesson();
+      return closing;
+    },
+    [lessonId, startStream],
+  );
+
+  /** A turn, then one more for any hands-free answers that arrived during it. */
+  const runTurn = useCallback(
+    async (content: string | null) => {
+      turnRunningRef.current = true;
+      let next = content;
+      try {
+        for (;;) {
+          const closing = await streamReply(next);
+          // The tutor said goodbye, or the learner asked to end during this reply: end
+          // the lesson now, so its summary appears.
+          if (closing || endAfterTurnRef.current) {
+            endAfterTurnRef.current = false;
+            queuedRef.current = [];
+            setQueuedAnswers(0);
+            void finishLesson();
+            return;
+          }
+          const queued = queuedRef.current.splice(0);
+          if (queued.length === 0) return;
+          setQueuedAnswers(0);
+          const message = queued.join(" ");
+          setMessages((previous) => [...previous, { role: "user", content: message }]);
+          next = message;
+        }
+      } finally {
+        turnRunningRef.current = false;
       }
     },
-    [lessonId, startStream, finishLesson],
+    [streamReply, finishLesson],
   );
 
   useEffect(() => {
@@ -163,6 +195,14 @@ export function LessonView({ params }: { params: Promise<{ id: string }> }) {
   }, [lessonId, runTurn]);
 
   function send(content: string) {
+    // A hands-free answer can arrive after the learner chose to end the lesson.
+    if (ending || lesson?.status !== "active") return;
+    // Hands-free answers may come while the tutor is still answering: they go next.
+    if (turnRunningRef.current) {
+      queuedRef.current.push(content);
+      setQueuedAnswers(queuedRef.current.length);
+      return;
+    }
     setMessages((previous) => [...previous, { role: "user", content }]);
     void runTurn(content);
   }
@@ -175,6 +215,8 @@ export function LessonView({ params }: { params: Promise<{ id: string }> }) {
   function confirmEnd() {
     setConfirmingEnd(false);
     stopSpeaking();
+    queuedRef.current = [];
+    setQueuedAnswers(0);
     if (draft !== null) {
       endAfterTurnRef.current = true;
       setEnding(true);
@@ -325,6 +367,10 @@ export function LessonView({ params }: { params: Promise<{ id: string }> }) {
           ) : (
             <MessageComposer
               disabled={draft !== null || ending || !lesson}
+              canAnswer={lesson !== null && !ending}
+              tutorAnswering={draft !== null}
+              tutorSpeaking={playing}
+              queuedAnswers={queuedAnswers}
               onSend={send}
               onRecordingStart={stopSpeaking}
             />
