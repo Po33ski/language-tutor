@@ -42,6 +42,10 @@ export function LessonView({ params }: { params: Promise<{ id: string }> }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ending, setEnding] = useState(false);
+  const [confirmingEnd, setConfirmingEnd] = useState(false);
+  // Set when the learner ends the lesson while the tutor is still answering. The server
+  // does not end a lesson mid-turn, so the lesson ends as soon as that reply is finished.
+  const endAfterTurnRef = useRef(false);
   const [notesOpen, setNotesOpen] = useState(false);
   // How many notes (corrections + words) the learner has seen in the mobile notes sheet.
   const [seenNotes, setSeenNotes] = useState(0);
@@ -59,7 +63,7 @@ export function LessonView({ params }: { params: Promise<{ id: string }> }) {
     voiceEnabledRef.current = voiceEnabled;
   }, [voiceEnabled]);
 
-  /** End the lesson and show its summary (no confirmation). */
+  /** End the lesson and show its summary. Asking first is up to the caller. */
   const finishLesson = useCallback(async () => {
     setEnding(true);
     setError(null);
@@ -119,8 +123,12 @@ export function LessonView({ params }: { params: Promise<{ id: string }> }) {
           voice.finish(reply);
         }
       }
-      // The tutor said goodbye: end the lesson, so its summary appears.
-      if (closing) void finishLesson();
+      // The tutor said goodbye, or the learner asked to end during this reply: end the
+      // lesson now, so its summary appears.
+      if (closing || endAfterTurnRef.current) {
+        endAfterTurnRef.current = false;
+        void finishLesson();
+      }
     },
     [lessonId, startStream, finishLesson],
   );
@@ -159,8 +167,19 @@ export function LessonView({ params }: { params: Promise<{ id: string }> }) {
     void runTurn(content);
   }
 
-  function endLesson() {
-    if (!window.confirm("End this lesson? The tutor will write a summary of it.")) return;
+  // Our own dialog rather than `window.confirm`: browsers may block native dialogs (some
+  // in-app browsers always do, Chrome after "prevent additional dialogs"), and a blocked
+  // confirm returns false at once, so the button silently did nothing.
+  const cancelEnd = useCallback(() => setConfirmingEnd(false), []);
+
+  function confirmEnd() {
+    setConfirmingEnd(false);
+    stopSpeaking();
+    if (draft !== null) {
+      endAfterTurnRef.current = true;
+      setEnding(true);
+      return;
+    }
     void finishLesson();
   }
 
@@ -238,8 +257,9 @@ export function LessonView({ params }: { params: Promise<{ id: string }> }) {
             <button
               type="button"
               className={`${buttonSecondary} min-h-10 px-3.5 text-sm sm:px-4`}
-              onClick={endLesson}
-              disabled={draft !== null || ending}
+              onClick={() => setConfirmingEnd(true)}
+              // Not disabled while the tutor answers: ending then waits for the reply.
+              disabled={ending}
               aria-label={ending ? "Summarizing…" : "End lesson"}
             >
               {/* Short label on phones, so the lesson title keeps some room. */}
@@ -318,7 +338,69 @@ export function LessonView({ params }: { params: Promise<{ id: string }> }) {
       <NotesSheet open={notesOpen} onClose={closeNotes}>
         <FeedbackPanel mistakes={mistakes} vocabulary={vocabulary} />
       </NotesSheet>
+      <EndLessonDialog
+        open={confirmingEnd}
+        answering={draft !== null}
+        onCancel={cancelEnd}
+        onConfirm={confirmEnd}
+      />
     </main>
+  );
+}
+
+/** Asks before ending: a lesson cannot be continued once its summary is written. */
+function EndLessonDialog({
+  open,
+  answering,
+  onCancel,
+  onConfirm,
+}: {
+  open: boolean;
+  answering: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      // Escape and the backdrop both mean "keep practicing".
+      onClose={onCancel}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onCancel();
+      }}
+      aria-labelledby="end-lesson-title"
+      aria-describedby="end-lesson-text"
+      className="mb-0 mt-auto w-full max-w-none rounded-t-3xl bg-paper text-ink backdrop:bg-black/40 sm:m-auto sm:max-w-md sm:rounded-3xl"
+    >
+      <div className="px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6">
+        <h2 id="end-lesson-title" className="text-xl font-bold tracking-[-0.01em]">
+          End this lesson?
+        </h2>
+        <p id="end-lesson-text" className="mt-2 text-[15px] leading-relaxed text-muted">
+          {answering
+            ? "The tutor will finish this reply, then write a summary of what you practiced. You can't continue the lesson after that."
+            : "The tutor will write a summary of what you practiced. You can't continue the lesson after that."}
+        </p>
+        {/* The safe choice comes first, so it gets the focus when the dialog opens. */}
+        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button type="button" className={buttonSecondary} onClick={onCancel}>
+            Keep practicing
+          </button>
+          <button type="button" className={buttonPrimary} onClick={onConfirm}>
+            End lesson
+          </button>
+        </div>
+      </div>
+    </dialog>
   );
 }
 
