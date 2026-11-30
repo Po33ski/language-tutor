@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useAccount } from "@/components/auth/auth-gate";
 import { ProfileForm } from "@/components/profile/profile-form";
 import { buttonPrimary, errorText, hint } from "@/components/ui";
+import { useResetWhenHidden } from "@/hooks/use-reset-when-hidden";
 import { api, type Profile, type ProfileCreate } from "@/lib/api/client";
 
 /** Loads the profile and lets the learner change their main preferences. */
@@ -13,6 +14,10 @@ export function ProfileEditor() {
   const { account } = useAccount();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Counts the times the learner left the page. Coming back shows a fresh form with the
+  // saved profile: no stale "Saved." message, no unsaved edits from the last visit.
+  const [visit, setVisit] = useState(0);
+  useResetWhenHidden(() => setVisit((count) => count + 1));
 
   useEffect(() => {
     if (!account.has_profile) return;
@@ -46,8 +51,8 @@ export function ProfileEditor() {
   }
   return (
     <ProfileForm
-      // A fresh form for the loaded profile (its fields are initialized once).
-      key={profile.id}
+      // A fresh form for the loaded profile (its fields are initialized once) on every visit.
+      key={`${profile.id}:${visit}`}
       initial={profile}
       submitLabel="Save changes"
       savingLabel="Saving…"

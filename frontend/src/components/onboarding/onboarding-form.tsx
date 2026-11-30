@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useAccount } from "@/components/auth/auth-gate";
 import { ProfileForm } from "@/components/profile/profile-form";
 import { buttonSecondary, panel } from "@/components/ui";
+import { useResetWhenHidden } from "@/hooks/use-reset-when-hidden";
 import { api, type ProfileCreate } from "@/lib/api/client";
 
 export function OnboardingForm() {
@@ -14,6 +15,8 @@ export function OnboardingForm() {
   const { account, refresh } = useAccount();
   // Set once the profile exists, so the form stays up while the page moves home.
   const [created, setCreated] = useState(false);
+  // The page is only hidden after moving home; coming back should say the profile exists.
+  useResetWhenHidden(() => setCreated(false));
 
   async function create(data: ProfileCreate) {
     await api.createProfile(data);

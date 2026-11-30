@@ -20,6 +20,7 @@ import {
   textLink,
 } from "@/components/ui";
 import { useAccount } from "@/components/auth/auth-gate";
+import { useResetWhenHidden } from "@/hooks/use-reset-when-hidden";
 import { api, type Lesson, type Profile, type Progress } from "@/lib/api/client";
 
 export function HomeScreen() {
@@ -92,6 +93,12 @@ function ProfileHome({ profile }: { profile: Profile }) {
   const [error, setError] = useState<string | null>(null);
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [progress, setProgress] = useState<Progress | null>(null);
+  // After "Start lesson" this page stays mounted, only hidden: start fresh on the way back.
+  useResetWhenHidden(() => {
+    setStarting(false);
+    setTopic("");
+    setError(null);
+  });
 
   useEffect(() => {
     // Independent requests: run them in parallel.
