@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { ChevronLeftIcon, CloseIcon, NotesIcon } from "@/components/icons";
 import { FeedbackPanel } from "@/components/lesson/feedback-panel";
 import { LessonTimer } from "@/components/lesson/lesson-timer";
 import { buttonPrimary, buttonSecondary, iconButton } from "@/components/ui";
 import type { LessonSession } from "@/hooks/use-lesson";
+import { useModalDialog } from "@/hooks/use-modal-dialog";
 
 // The parts both lesson views share: the header, the notes sheet, the end dialog and the
 // notes shown when a lesson is over.
@@ -171,20 +172,12 @@ export function EndLessonDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
-  }, [open]);
+  // Escape and the backdrop both mean "keep practicing".
+  const dialog = useModalDialog(open, onCancel);
 
   return (
     <dialog
-      ref={dialogRef}
-      // Escape and the backdrop both mean "keep practicing".
-      onClose={onCancel}
+      {...dialog}
       onClick={(event) => {
         if (event.target === event.currentTarget) onCancel();
       }}
@@ -225,14 +218,7 @@ function NotesSheet({
   onClose: () => void;
   children: ReactNode;
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
-  }, [open]);
+  const dialog = useModalDialog(open, onClose);
 
   // On wide screens the notes have their own column and the sheet is hidden; an open
   // modal dialog would still block the page, so close it when the window gets wide.
@@ -249,8 +235,7 @@ function NotesSheet({
 
   return (
     <dialog
-      ref={dialogRef}
-      onClose={onClose}
+      {...dialog}
       // A click on the backdrop lands on the dialog element itself.
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
