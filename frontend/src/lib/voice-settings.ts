@@ -31,3 +31,14 @@ export function useHandsFreePause(): HandsFreePause {
 export function setHandsFreePause(pause: HandsFreePause): void {
   pauseSetting.write(String(pause));
 }
+
+const captionsSetting = createStoredValue("language-tutor:v1:live-captions");
+
+/** Live lessons show what the tutor says as text. On by default. */
+export function useLiveCaptions(): boolean {
+  return captionsSetting.useValue() !== "off";
+}
+
+export function setLiveCaptions(on: boolean): void {
+  captionsSetting.write(on ? "on" : "off");
+}

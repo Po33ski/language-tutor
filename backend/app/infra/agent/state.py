@@ -18,6 +18,8 @@ class TutorState(AgentState):
     topic: NotRequired[str]
     # Planned length; missing for lessons created before lessons had a length.
     lesson_minutes: NotRequired[int]
+    # "classic" or "live"; missing for lessons created before lessons had a mode.
+    mode: NotRequired[str]
     progress: NotRequired[str]
     previous_summaries: NotRequired[list[dict]]
     mistakes: NotRequired[Annotated[list[Mistake], operator.add]]

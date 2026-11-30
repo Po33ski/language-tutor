@@ -1,63 +1,25 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { MicIcon, SendIcon, StopIcon } from "@/components/icons";
-import { HandsFreeStatus, HandsFreeSwitch } from "@/components/lesson/hands-free";
 import { errorText } from "@/components/ui";
 import { useRecorder } from "@/hooks/use-recorder";
 import { api } from "@/lib/api/client";
 
 interface MessageComposerProps {
-  /** Typing and the Speak button wait: the tutor is answering or the lesson is ending. */
   disabled: boolean;
-  /** The lesson takes answers (hands-free listens only then). */
-  canAnswer: boolean;
-  tutorAnswering: boolean;
-  /** The tutor's voice is playing. */
-  tutorSpeaking: boolean;
-  /** Hands-free answers waiting until the tutor finishes its reply. */
-  queuedAnswers: number;
   onSend: (content: string) => void;
-  /** Called when the learner starts speaking, e.g. to stop the tutor's voice. */
+  /** Called when the microphone starts, e.g. to stop the tutor's voice. */
   onRecordingStart: () => void;
 }
 
-export function MessageComposer({
-  disabled,
-  canAnswer,
-  tutorAnswering,
-  tutorSpeaking,
-  queuedAnswers,
-  onSend,
-  onRecordingStart,
-}: MessageComposerProps) {
+export function MessageComposer({ disabled, onSend, onRecordingStart }: MessageComposerProps) {
   const [value, setValue] = useState("");
   const [transcribing, setTranscribing] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const { recording, start, stop } = useRecorder();
-  // Hands-free mode is on while this exists. Not remembered between lessons: the
-  // microphone should only listen after the learner asked for it.
-  const [audioContext, setAudioContext] = useState<AudioContext | null>(null);
-  const handsFree = audioContext !== null;
   const canSend = !disabled && !recording && !transcribing && value.trim().length > 0;
-
-  // Release the audio context when hands-free is turned off or the lesson closes.
-  useEffect(() => {
-    return () => void audioContext?.close();
-  }, [audioContext]);
-
-  function toggleHandsFree() {
-    setVoiceError(null);
-    if (handsFree) {
-      setAudioContext(null);
-      return;
-    }
-    // Created in the click itself: browsers let only audio started by the user run.
-    const context = new AudioContext();
-    void context.resume();
-    setAudioContext(context);
-  }
 
   function send() {
     if (!canSend) return;
@@ -102,27 +64,6 @@ export function MessageComposer({
             {voiceError}
           </p>
         ) : null}
-        {/* The switch sits on the right, where development overlays never cover it. */}
-        <div className="flex min-h-9 items-center justify-between gap-3">
-          {audioContext ? (
-            <HandsFreeStatus
-              audioContext={audioContext}
-              canAnswer={canAnswer}
-              tutorAnswering={tutorAnswering}
-              tutorSpeaking={tutorSpeaking}
-              queuedAnswers={queuedAnswers}
-              onSpeech={onRecordingStart}
-              onSend={onSend}
-            />
-          ) : (
-            <span />
-          )}
-          <HandsFreeSwitch
-            on={handsFree}
-            disabled={recording || transcribing}
-            onToggle={toggleHandsFree}
-          />
-        </div>
         <form
           className="flex items-end gap-2"
           onSubmit={(event) => {
@@ -148,9 +89,7 @@ export function MessageComposer({
                   ? "Listening…"
                   : transcribing
                     ? "Transcribing…"
-                    : handsFree
-                      ? "Or type your answer"
-                      : "Speak or type your answer"
+                    : "Speak or type your answer"
               }
               disabled={recording || transcribing}
               onChange={(event) => setValue(event.target.value)}
@@ -162,17 +101,14 @@ export function MessageComposer({
               }}
             />
           </div>
-          {/* Actions on the right, where development overlays never cover them. Hands-free
-              mode needs no Speak button. */}
-          {handsFree ? null : (
-            <MicButton
-              recording={recording}
-              transcribing={transcribing}
-              // A recording in progress can always be stopped, even if the tutor started typing.
-              disabled={!recording && (disabled || transcribing)}
-              onClick={toggleRecording}
-            />
-          )}
+          {/* Actions on the right, where development overlays never cover them. */}
+          <MicButton
+            recording={recording}
+            transcribing={transcribing}
+            // A recording in progress can always be stopped, even if the tutor started typing.
+            disabled={!recording && (disabled || transcribing)}
+            onClick={toggleRecording}
+          />
           <button
             type="submit"
             className="inline-flex size-12 shrink-0 items-center justify-center rounded-full bg-ink text-paper transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-25"

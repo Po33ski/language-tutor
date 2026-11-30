@@ -239,7 +239,8 @@ export interface paths {
          *     Events: `token` {text}, `mistake` {original, corrected, explanation},
          *     `vocabulary` {word, meaning, example}, `time_up` {} (this reply was the tutor's
          *     closing message: the lesson's time is over, so the client ends the lesson),
-         *     `error` {message}, `done` {}.
+         *     `blocked` {message, category} (moderation stopped the learner's message: the tutor
+         *     never saw it and it is not part of the lesson), `error` {message}, `done` {}.
          */
         post: operations["send_message_api_lessons__lesson_id__messages_post"];
         delete?: never;
@@ -369,6 +370,8 @@ export interface components {
             created_at: string;
             /** Duration Minutes */
             duration_minutes?: number | null;
+            /** @default classic */
+            mode: components["schemas"]["LessonMode"];
             /** Ended At */
             ended_at?: string | null;
             summary?: components["schemas"]["LessonSummary"] | null;
@@ -390,6 +393,12 @@ export interface components {
             /** Time Left Seconds */
             time_left_seconds?: number | null;
         };
+        /**
+         * LessonMode
+         * @description How lessons are held: a chat with a mic button, or a spoken conversation.
+         * @enum {string}
+         */
+        LessonMode: "classic" | "live";
         /**
          * LessonStatus
          * @enum {string}
@@ -463,6 +472,8 @@ export interface components {
              * @default 15
              */
             lesson_minutes: number;
+            /** @default classic */
+            lesson_mode: components["schemas"]["LessonMode"];
             /** Id */
             id: string;
             /**
@@ -495,6 +506,8 @@ export interface components {
              * @default 15
              */
             lesson_minutes: number;
+            /** @default classic */
+            lesson_mode: components["schemas"]["LessonMode"];
         };
         /**
          * Progress

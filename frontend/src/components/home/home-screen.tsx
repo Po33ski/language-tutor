@@ -126,7 +126,8 @@ function ProfileHome({ profile }: { profile: Profile }) {
           <h1 className={pageTitle}>Hi, {profile.name}</h1>
           <p className="text-[17px] text-muted">What would you like to practice today?</p>
           <p className="text-sm text-muted">
-            Level {profile.level}, {profile.lesson_minutes}-minute lessons.{" "}
+            Level {profile.level}, {profile.lesson_minutes}-minute{" "}
+            {profile.lesson_mode === "live" ? "live conversations" : "lessons"}.{" "}
             <Link href="/profile" className={textLink}>
               Edit profile
             </Link>

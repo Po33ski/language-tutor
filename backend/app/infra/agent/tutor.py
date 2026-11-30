@@ -26,6 +26,7 @@ def initial_state(lesson_id: str, context: LessonContext) -> dict:
         "topic": context.topic,
         "progress": context.progress,
         "previous_summaries": context.previous_summaries,
+        "mode": context.mode.value,
         "mistakes": [],
         "vocabulary": [],
         "messages": [HumanMessage(KICKOFF_MESSAGE, id=f"{KICKOFF_ID_PREFIX}{lesson_id}")],

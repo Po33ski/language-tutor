@@ -4,7 +4,13 @@ import { useState } from "react";
 
 import { CloseIcon } from "@/components/icons";
 import { buttonPrimary, errorText, fieldLabel, hint, input } from "@/components/ui";
-import { ApiError, type EnglishLevel, type Profile, type ProfileCreate } from "@/lib/api/client";
+import {
+  ApiError,
+  type EnglishLevel,
+  type LessonMode,
+  type Profile,
+  type ProfileCreate,
+} from "@/lib/api/client";
 
 const LEVELS: { value: EnglishLevel; label: string }[] = [
   { value: "A1", label: "Beginner" },
@@ -26,6 +32,19 @@ const TOPIC_SUGGESTIONS = [
 // Matches the backend limits (5–30 minutes).
 const LESSON_LENGTHS = [5, 10, 15, 20, 25, 30];
 const DEFAULT_LESSON_MINUTES = 15;
+
+const LESSON_MODES: { value: LessonMode; label: string; description: string }[] = [
+  {
+    value: "classic",
+    label: "Chat",
+    description: "Type, or tap the mic to answer aloud. Corrections appear beside the chat.",
+  },
+  {
+    value: "live",
+    label: "Live conversation",
+    description: "Talk hands-free, like a call. Best with headphones.",
+  },
+];
 
 // The form's own free-text preference; every other key was saved by the tutor.
 const NOTES_KEY = "notes";
@@ -55,6 +74,7 @@ export function ProfileForm({
   const [lessonMinutes, setLessonMinutes] = useState(
     initial?.lesson_minutes ?? DEFAULT_LESSON_MINUTES,
   );
+  const [lessonMode, setLessonMode] = useState<LessonMode>(initial?.lesson_mode ?? "classic");
   const [goal, setGoal] = useState(initial?.goal ?? "");
   const [notes, setNotes] = useState(initial?.preferences?.[NOTES_KEY] ?? "");
   const [tutorPreferences, setTutorPreferences] = useState(() =>
@@ -79,6 +99,7 @@ export function ProfileForm({
         goal: goal.trim(),
         preferences,
         lesson_minutes: lessonMinutes,
+        lesson_mode: lessonMode,
       });
       setSaved(true);
     } catch (caught) {
@@ -179,6 +200,31 @@ export function ProfileForm({
               />
               <span className="text-lg font-bold">{minutes}</span>
               <span className="text-sm text-muted group-has-checked:text-paper/75">min</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend className={fieldLabel}>How do you want to practice?</legend>
+        <p className={`${hint} mb-3 mt-1`}>
+          Applies from your next lesson. A lesson keeps the way it started.
+        </p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {LESSON_MODES.map((option) => (
+            <label key={option.value} className={choiceCard}>
+              <input
+                type="radio"
+                name="lesson-mode"
+                value={option.value}
+                checked={lessonMode === option.value}
+                onChange={() => setLessonMode(option.value)}
+                className="sr-only"
+              />
+              <span className="text-[17px] font-bold">{option.label}</span>
+              <span className="text-sm text-muted group-has-checked:text-paper/75">
+                {option.description}
+              </span>
             </label>
           ))}
         </div>

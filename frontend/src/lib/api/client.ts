@@ -11,6 +11,7 @@ export type ChatMessage = Schemas["ChatMessage"];
 export type Mistake = Schemas["Mistake"];
 export type VocabularyItem = Schemas["VocabularyItem"];
 export type EnglishLevel = Schemas["EnglishLevel"];
+export type LessonMode = Schemas["LessonMode"];
 export type LessonSummary = Schemas["LessonSummary"];
 export type Progress = Schemas["Progress"];
 export type Account = Schemas["Account"];

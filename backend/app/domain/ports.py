@@ -5,7 +5,7 @@ from datetime import date
 from typing import Protocol
 
 from app.domain.accounts.models import User, UserCredentials
-from app.domain.learners.models import Profile, ProfileCreate, Progress
+from app.domain.learners.models import LessonMode, Profile, ProfileCreate, Progress
 from app.domain.lessons.models import (
     Lesson,
     LessonContext,
@@ -34,7 +34,11 @@ class LearnerMemory(Protocol):
     async def save_preference(self, user_id: str, key: str, value: str) -> None: ...
 
     async def create_lesson(
-        self, user_id: str, topic: str, duration_minutes: int | None = None
+        self,
+        user_id: str,
+        topic: str,
+        duration_minutes: int | None = None,
+        mode: LessonMode = LessonMode.CLASSIC,
     ) -> Lesson: ...
 
     async def save_lesson(self, lesson: Lesson) -> None: ...

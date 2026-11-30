@@ -2,6 +2,9 @@ from datetime import timedelta
 
 from langchain_core.messages import AIMessage
 
+from app.domain.learners.models import LessonMode
+from app.domain.lessons.models import LessonContext
+from app.infra.agent.tutor import initial_state
 from tests.conftest import mistake_call, parse_sse
 
 
@@ -139,6 +142,40 @@ def test_profile_main_preferences_can_be_edited(make_client, profile_payload) ->
     for minutes in (4, 31):
         response = client.put("/api/profile", json={**changes, "lesson_minutes": minutes})
         assert response.status_code == 422
+
+
+def test_lesson_keeps_the_mode_it_started_in(make_client, profile_payload) -> None:
+    client = make_client([AIMessage("Hi Anna!")])
+    created = client.post("/api/profile", json=profile_payload).json()
+    assert created["lesson_mode"] == "classic"  # the default
+    classic = client.post("/api/lessons", json={}).json()
+    assert classic["mode"] == "classic"
+
+    profile = {**profile_payload, "lesson_mode": "live"}
+    assert client.put("/api/profile", json=profile).json()["lesson_mode"] == "live"
+    live = client.post("/api/lessons", json={}).json()
+    assert live["mode"] == "live"
+
+    # Changing the setting applies to the next lesson only.
+    client.put("/api/profile", json={**profile, "lesson_mode": "classic"})
+    assert client.get(f"/api/lessons/{live['id']}").json()["lesson"]["mode"] == "live"
+    assert client.get(f"/api/lessons/{classic['id']}").json()["lesson"]["mode"] == "classic"
+
+    response = client.put("/api/profile", json={**profile, "lesson_mode": "video"})
+    assert response.status_code == 422
+
+
+def test_lesson_mode_reaches_the_tutor_state() -> None:
+    context = LessonContext(
+        user_id="u1",
+        profile=None,
+        topic="Small talk",
+        progress="",
+        previous_summaries=[],
+        lesson_minutes=15,
+        mode=LessonMode.LIVE,
+    )
+    assert initial_state("l1", context)["mode"] == "live"
 
 
 def test_tutor_sees_the_lesson_clock_and_closes_when_time_is_up(

@@ -29,7 +29,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. The browser asks for microphone access the first time you click **Speak** or turn on **Hands-free** (which listens continuously and sends each answer when you pause; `npm run dev` first copies its speech detector files to `frontend/public/vad/`).
+Open http://localhost:3000. The browser asks for microphone access the first time you click **Speak** or open a live lesson (choose **Live conversation** on the profile page: it listens continuously and sends each answer when you pause; `npm run dev` first copies its speech detector files to `frontend/public/vad/`).
 
 Checks:
 
@@ -133,9 +133,10 @@ Sending `content: null` **starts the lesson**: the tutor greets the learner and 
 
 | Model | Fields |
 |---|---|
-| `ProfileCreate` | `name` (1–50 chars), `level`, `main_topic`, `goal` (optional), `preferences` (optional dict: `notes` from the form, other keys saved by the tutor), `lesson_minutes` (5–30, default 15) |
+| `ProfileCreate` | `name` (1–50 chars), `level`, `main_topic`, `goal` (optional), `preferences` (optional dict: `notes` from the form, other keys saved by the tutor), `lesson_minutes` (5–30, default 15), `lesson_mode` (`classic` / `live`, default `classic`; used by the next lessons) |
 | `Profile` | `ProfileCreate` fields + server-assigned `id` and `created_at` |
 | `EnglishLevel` | enum `A1`–`C2`; any other value is rejected with 422 |
+| `LessonMode` | enum `classic` (chat) / `live` (spoken conversation); any other value is rejected with 422 |
 
 The "*Create* model + full model" pattern is common: the client sends only what the user entered, and the server adds the id and timestamps.
 
@@ -144,7 +145,7 @@ The "*Create* model + full model" pattern is common: the client sends only what 
 | Model | Fields |
 |---|---|
 | `LessonCreate` | `topic` (optional); the lesson belongs to the signed-in account |
-| `Lesson` | `id`, `user_id`, `topic`, `status`, `created_at` (the lesson clock starts here), `duration_minutes` (copied from the profile; `null` for older lessons), `ended_at`, `summary` |
+| `Lesson` | `id`, `user_id`, `topic`, `status`, `created_at` (the lesson clock starts here), `duration_minutes` (copied from the profile; `null` for older lessons), `mode` (copied from the profile; fixed for the lesson; `classic` for older lessons), `ended_at`, `summary` |
 | `LessonStatus` | `active` (in progress), `summarized` (ended with a summary), `discarded` (ended before the learner wrote anything) |
 | `LessonSummary` | `summary` (2–3 sentences), `practiced`, `recurring_mistakes`, `vocabulary`, `next_steps` |
 | `LessonDetail` | `lesson`, `messages`, `mistakes`, `vocabulary`, `time_left_seconds` (counted by the server; `null` for ended or untimed lessons) |

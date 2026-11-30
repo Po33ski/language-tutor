@@ -15,6 +15,13 @@ class EnglishLevel(StrEnum):
     C2 = "C2"
 
 
+class LessonMode(StrEnum):
+    """How lessons are held: a chat with a mic button, or a spoken conversation."""
+
+    CLASSIC = "classic"
+    LIVE = "live"
+
+
 MIN_LESSON_MINUTES = 5
 MAX_LESSON_MINUTES = 30
 DEFAULT_LESSON_MINUTES = 15
@@ -33,6 +40,8 @@ class ProfileCreate(BaseModel):
     lesson_minutes: int = Field(
         default=DEFAULT_LESSON_MINUTES, ge=MIN_LESSON_MINUTES, le=MAX_LESSON_MINUTES
     )
+    # Mode of the next lessons; a lesson keeps the mode it started in.
+    lesson_mode: LessonMode = LessonMode.CLASSIC
 
 
 class Profile(ProfileCreate):

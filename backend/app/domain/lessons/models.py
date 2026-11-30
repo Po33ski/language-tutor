@@ -7,7 +7,7 @@ from typing import Literal, TypedDict
 
 from pydantic import BaseModel, Field
 
-from app.domain.learners.models import Profile
+from app.domain.learners.models import LessonMode, Profile
 from app.domain.moderation.policy import ModerationVerdict
 
 
@@ -54,6 +54,8 @@ class Lesson(BaseModel):
     created_at: datetime
     # Copied from the profile when the lesson is created; None for older lessons.
     duration_minutes: int | None = None
+    # Copied from the profile when the lesson is created; fixed for the whole lesson.
+    mode: LessonMode = LessonMode.CLASSIC
     ended_at: datetime | None = None
     summary: LessonSummary | None = None
 
@@ -68,6 +70,7 @@ class LessonContext:
     progress: str
     previous_summaries: list[dict]
     lesson_minutes: int | None
+    mode: LessonMode = LessonMode.CLASSIC
 
 
 @dataclass(frozen=True)

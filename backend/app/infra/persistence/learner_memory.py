@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from langgraph.store.base import BaseStore
 
-from app.domain.learners.models import Profile, ProfileCreate, Progress
+from app.domain.learners.models import LessonMode, Profile, ProfileCreate, Progress
 from app.domain.lessons.models import Lesson, LessonStatus
 
 PROFILES_NS = ("profiles",)
@@ -62,7 +62,11 @@ class LearnerMemoryStore:
     # --- Lessons ------------------------------------------------------------------
 
     async def create_lesson(
-        self, user_id: str, topic: str, duration_minutes: int | None = None
+        self,
+        user_id: str,
+        topic: str,
+        duration_minutes: int | None = None,
+        mode: LessonMode = LessonMode.CLASSIC,
     ) -> Lesson:
         lesson = Lesson(
             id=uuid4().hex,
@@ -70,6 +74,7 @@ class LearnerMemoryStore:
             topic=topic,
             created_at=_now(),
             duration_minutes=duration_minutes,
+            mode=mode,
         )
         await self._store.aput(LESSONS_NS, lesson.id, lesson.model_dump(mode="json"))
         return lesson
