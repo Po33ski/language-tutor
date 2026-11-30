@@ -13,6 +13,7 @@
   --fern: #0e7a4a;
   --fern-soft: #e2f2e8;
   --danger: #b42318;
+  --danger-fill: #b42318;
   color-scheme: light;
 }
 
@@ -26,6 +27,7 @@
     --fern: #4cc38a;
     --fern-soft: #10291c;
     --danger: #ff8a7a;
+    --danger-fill: #d92d20;
     color-scheme: dark;
   }
 }
@@ -39,6 +41,7 @@
   --color-fern: var(--fern);
   --color-fern-soft: var(--fern-soft);
   --color-danger: var(--danger);
+  --color-danger-fill: var(--danger-fill);
   --font-sans: var(--font-atkinson), ui-sans-serif, system-ui, sans-serif;
 }
 

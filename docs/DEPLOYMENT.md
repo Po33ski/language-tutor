@@ -156,7 +156,7 @@ crontab -e
 0 3 * * * /home/ubuntu/language-tutor/deploy/backup.sh >> /home/ubuntu/backups/backup.log 2>&1
 ```
 
-Backups are kept for 14 days in `~/backups`. They live on the same VM, so copy them elsewhere from time to time (`scp ubuntu@<public-ip>:backups/*.tar.gz .`), or sync them to Oracle Object Storage (20 GB free) with `rclone`.
+Backups are kept for 14 days in `~/backups`. Accounts deleted by their owners stay in older backups until those rotate, and restoring one brings them back. They live on the same VM, so copy them elsewhere from time to time (`scp ubuntu@<public-ip>:backups/*.tar.gz .`), or sync them to Oracle Object Storage (20 GB free) with `rclone`.
 
 To restore: stop the backend (`docker compose stop backend`), copy `checkpoints.db`, `memory.db` and `users.db` from the archive into the `tutor-data` volume (`docker compose cp <file> backend:/data/`), then start it again.
 

@@ -88,6 +88,16 @@ export const api = {
     });
     if (!response.ok) throw await errorFrom(response, "Could not change the password.");
   },
+  /** Delete the account and all its learning data. `email` is the account on the screen:
+   * the backend refuses if the session belongs to another one (signed in in another tab). */
+  deleteAccount: async (email: string, password: string) => {
+    const response = await apiFetch("/auth/me", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
+    if (!response.ok) throw await errorFrom(response, "Could not delete your account.");
+  },
 
   getProfile: () => request<Profile>("/profile"),
   createProfile: (data: ProfileCreate) =>

@@ -160,6 +160,12 @@ class UserStore:
         )
         await self._db.commit()
 
+    async def delete_user(self, user_id: str) -> None:
+        """Delete the account, its sessions (`ON DELETE CASCADE`) and its usage counters."""
+        await self._db.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        await self._db.execute("DELETE FROM daily_usage WHERE scope = ?", (user_id,))
+        await self._db.commit()
+
     async def set_profile_id(self, user_id: str, profile_id: str) -> None:
         try:
             await self._db.execute(

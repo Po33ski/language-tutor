@@ -49,11 +49,17 @@ class LearnerMemory(Protocol):
 
     async def list_active_lessons(self) -> list[Lesson]: ...
 
+    async def delete_lesson(self, lesson_id: str) -> None: ...
+
     async def recent_summaries(self, user_id: str, count: int) -> list[dict]: ...
 
     async def get_progress(self, user_id: str) -> Progress | None: ...
 
     async def set_progress(self, user_id: str, text: str) -> Progress: ...
+
+    async def delete_learner(self, user_id: str) -> None:
+        """Delete the profile and the progress text; lessons are deleted one by one."""
+        ...
 
 
 class Tutor(Protocol):
@@ -67,6 +73,10 @@ class Tutor(Protocol):
 
     def reply(self, lesson_id: str, text: str, clock_note: str | None) -> AsyncIterator[TutorEvent]:
         """The tutor answers a learner message."""
+        ...
+
+    async def forget(self, lesson_id: str) -> None:
+        """Delete the lesson's conversation."""
         ...
 
 
@@ -121,6 +131,10 @@ class AccountStore(Protocol):
     async def change_password(
         self, user_id: str, password_hash: str, keep_session_hash: str | None = None
     ) -> None: ...
+
+    async def delete_user(self, user_id: str) -> None:
+        """Delete the account with its sessions and usage counters."""
+        ...
 
     async def create_session(self, user_id: str) -> str: ...
 

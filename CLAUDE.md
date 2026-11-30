@@ -25,7 +25,7 @@ More detail lives in other docs:
 
 | Topic | Decision |
 |---|---|
-| Users | Accounts with email + password, **open signup**, **one account = one learner profile** (`users.profile_id` = the store's `user_id`). No email sending yet: no verification, password reset via an admin command. Profiles from before accounts are linked with `claim-profile`. |
+| Users | Accounts with email + password, **open signup**, **one account = one learner profile** (`users.profile_id` = the store's `user_id`). No email sending yet: no verification, password reset via an admin command. Profiles from before accounts are linked with `claim-profile`. A learner can delete their account (`/account`, confirmed with the password; the email is shown, not typed): the account and all its learning data are removed at once, with no undo. |
 | Onboarding | A form, filled once per profile: name, CEFR level (A1–C2), main topic, lesson length (5–30 min, default 15), lesson mode (Chat or Live conversation, default Chat), goal, optional preferences. A new lesson asks only for its topic, which defaults to the main topic. The same form, prefilled, is the edit-profile page (`/profile`); it also lets the learner remove preferences the tutor saved. Changes apply from the next lesson. |
 | Lesson | The tutor speaks first. It drives the topic with role-play, asks one question at a time and keeps replies to 2–4 sentences of plain text, because replies are read aloud. |
 | Moderation | Every learner message is checked by a local Hugging Face classifier (`unitary/unbiased-toxic-roberta`, CPU, ~30 ms) before the tutor sees it. Blocked: threats, hate, sexual messages, insults aimed at someone. Let through: frustration swearing, untargeted insults, quoted words; the tutor answers rudeness calmly. An LLM classifier is a documented alternative (better context, +0.5–1 s per message). Details: `docs/ARCHITECTURE.md` → Moderation. |
@@ -74,14 +74,14 @@ Three layers, with dependencies pointing inward: `api` → `domain` ← `infra`.
 | `cli.py` | Admin commands: `list-users`, `reset-password`, `claim-profile` (`python -m app.cli`) |
 | `api/deps.py` | FastAPI `Depends` aliases: `SettingsDep`, `MemoryDep`, `LessonsDep`, `AccountsDep`, `UsersDep`, `SpeechDep` (503 when speech is disabled). Endpoints never build resources themselves. |
 | `api/security.py` | `CurrentSessionDep` / `CurrentUserDep` (session from the Bearer token; 401 otherwise), `daily_quota(kind)` (per-account and app-wide daily limits in `users.db`), `HostedSpeechBudget` (daily characters for the paid speech engine), the in-memory `RateLimiter` (`allow`, or `is_limited` + `record` for failed logins) and `rate_limited(group)` per account: `tutor`, `transcribe`, `synthesize` |
-| `api/auth.py` | signup, login, logout, me, password change; `AuthLimiters` (signups per IP, failed logins per IP and per email) |
+| `api/auth.py` | signup, login, logout, me, password change, account deletion; `AuthLimiters` (signups per IP, failed logins per IP and per email) |
 | `api/{health,profiles,lessons,speech}.py` | Routers, all under the `/api` prefix: HTTP schemas and mapping domain errors to status codes. `lessons.py` turns the domain's turn events into SSE. |
 | `domain/ports.py` | Protocols the domain needs: `LearnerMemory`, `Tutor`, `Summarizer`, `Moderator`, `SpeechService`, `AccountStore`, `PasswordHasher`, `BreachChecker` |
 | `domain/lessons/models.py` | `Lesson`, `LessonSummary`, `Mistake`, `VocabularyItem`, `ChatMessage`, `LessonContext`, `LessonConversation`, turn events (`TutorToken`, `MistakeRecorded`, `VocabularyAdded`, `TurnFailed`, `LessonTimeUp`, `TurnDone`), lesson errors |
-| `domain/lessons/service.py` | `LessonService`: create, view, `request_turn` (ownership, 409 cases, moderation), `run_turn` (per-lesson lock, clock), `end` (idempotent; discards a lesson with no learner messages), `end_stale`; `_context` copies long-term memory into a new lesson |
+| `domain/lessons/service.py` | `LessonService`: create, view, `request_turn` (ownership, 409 cases, moderation), `run_turn` (per-lesson lock, clock), `end` (idempotent; discards a lesson with no learner messages), `end_stale`, `delete_learner_data` (all locks first; 409 while a lesson is running); `_context` copies long-term memory into a new lesson |
 | `domain/lessons/clock.py` | `LessonClock` (phases `on_track` / `wrap_up` / `time_up`, the clock note) |
 | `domain/learners/models.py` | `Profile`, `ProfileCreate`, `Progress`, `EnglishLevel`, `LessonMode`, lesson length limits |
-| `domain/accounts/` | `models.py` (`User`, errors), `passwords.py` (NIST policy), `service.py` (`AccountService`: register, verify credentials, change password) |
+| `domain/accounts/` | `models.py` (`User`, errors), `passwords.py` (NIST policy), `service.py` (`AccountService`: register, verify credentials, change password, delete) |
 | `domain/moderation/policy.py` | `decide` (thresholds, insults blocked only when addressed), `strip_quoted`, `BLOCKED_MESSAGES`, `ModerationVerdict` |
 | `infra/agent/graph.py` | `build_model`, `build_tutor_agent` (`create_agent` + middleware `tutor_prompt`, `LessonCompaction`, `LessonClockNotes` and `end_turn_if_already_replied`) |
 | `infra/agent/tutor.py` | `LangGraphTutor` (the `Tutor` port): the initial lesson state, learner messages with clock notes, graph stream → domain events |
@@ -140,6 +140,7 @@ Three layers, with dependencies pointing inward: `api` → `domain` ← `infra`.
   - `av` is pinned `>=14,<16`, because version 16+ breaks faster-whisper 1.2.
   - `en-core-web-sm` is a URL dependency in `pyproject.toml`, because otherwise misaki pip-installs it at runtime.
 - **Long lessons:** never delete old messages from state, and do not use LangChain's `SummarizationMiddleware` (it removes them): the chat, the side panel and `to_chat_messages` read the whole conversation from state. `LessonCompaction` changes only the model's view. The summary is a message, never part of the system prompt. Cuts happen only at a learner message, so a tool call is never separated from its result. A failed summary must not cost the learner a reply.
+- **Deleting an account:** code that writes learner data under a lesson's lock must re-read the lesson under that lock first and stop if it is gone (`run_turn`, `end`, `end_stale` do); otherwise it brings deleted data back. New per-learner storage must be added to `LessonService.delete_learner_data` (or `UserStore.delete_user`) and to `tests/test_account_deletion.py`, which searches all three databases for leftovers.
 - **Auto-ending stale lessons:** lessons are ended automatically only after `STALE_LESSON_HOURS` (6) of inactivity. The threshold keeps `uvicorn --reload` restarts from closing lessons that are in progress.
 
 ### Tests (`backend/tests/`)
@@ -161,7 +162,7 @@ Three layers, with dependencies pointing inward: `api` → `domain` ← `infra`.
 |---|---|
 | Framework | **Next.js 16.4.6** (App Router, Turbopack, `cacheComponents` and `partialPrefetching` on). `next` and `eslint-config-next` are pinned to exact versions. |
 | UI | React 19.3, TypeScript 5 (`strict`), Tailwind CSS 4. No component library: shared class names live in `src/components/ui.ts`. |
-| Visual design | Black, white, grey and one green. Colors are CSS variables in `app/globals.css` (`paper`, `ink`, `surface`, `line`, `muted`, `fern`, `fern-soft`, `danger`) with a dark-mode set; use them as Tailwind colors (`bg-surface`, `text-fern`), never raw palette classes like `zinc-*`. Green means practice and progress only: the speak button, corrected wording, the progress note, a completed lesson. Font: Atkinson Hyperlegible Next (`next/font`, chosen for letter legibility). Sentence-case labels, no uppercase eyebrows; hairlines and grey surfaces instead of shadowed cards; pills for actions, `rounded-xl` for fields, `rounded-3xl` for large surfaces. |
+| Visual design | Black, white, grey and one green. Colors are CSS variables in `app/globals.css` (`paper`, `ink`, `surface`, `line`, `muted`, `fern`, `fern-soft`, `danger`, `danger-fill`) with a dark-mode set; use them as Tailwind colors (`bg-surface`, `text-fern`), never raw palette classes like `zinc-*`. Green means practice and progress only: the speak button, corrected wording, the progress note, a completed lesson. Red is for errors (`danger`, text) and for what cannot be undone (`buttonDanger`, `danger-fill`). Font: Atkinson Hyperlegible Next (`next/font`, chosen for letter legibility). Sentence-case labels, no uppercase eyebrows; hairlines and grey surfaces instead of shadowed cards; pills for actions, `rounded-xl` for fields, `rounded-3xl` for large surfaces. |
 | API types | `openapi-typescript` generates `src/lib/api/schema.d.ts` from the backend's OpenAPI schema. Never hand-write API types. |
 | Browser APIs | `MediaRecorder` (webm/opus, mp4 fallback) for the mic; an `Audio` element for TTS playback; live mode: `@ricky0123/vad-web` (Silero VAD v6 in ONNX Runtime Web, AudioWorklet), pinned to an exact version |
 | Runtime | Node 22 |
@@ -185,8 +186,8 @@ Three layers, with dependencies pointing inward: `api` → `domain` ← `infra`.
 | `lib/sentences.ts` | `takeSentences` (split finished sentences off streamed text; skips short fragments and abbreviations like "Mr.") and `splitSentences` |
 | `lib/api/client.ts` | The `api` object (REST calls), `streamTutorTurn` (SSE parser), `ApiError` |
 | `lib/stored-value.ts` | `createStoredValue(key)`: localStorage plus `useSyncExternalStore`. Used by `session.ts` and `voice-settings.ts`. |
-| `components/auth/auth-gate.tsx`, `lib/session.ts` | `AuthGate` wraps the app in `layout.tsx`: sign-in / create-account screen (`auth-screen.tsx`) until `GET /api/auth/me` confirms the stored session token; then `useAccount()` gives `{account, refresh, signOut}`. Any 401 clears the token. A new account goes to `/onboarding`. |
-| `app/account/page.tsx`, `components/account/` | Change password, sign out, link to the learning profile |
+| `components/auth/auth-gate.tsx`, `lib/session.ts` | `AuthGate` wraps the app in `layout.tsx`: sign-in / create-account screen (`auth-screen.tsx`) until `GET /api/auth/me` confirms the stored session token; then `useAccount()` gives `{account, refresh, signOut, deleteAccount}`. Any 401 clears the token. A new account goes to `/onboarding`. |
+| `app/account/page.tsx`, `components/account/` | Change password, sign out, link to the learning profile; `delete-account.tsx`: the delete section and its confirmation dialog |
 | `app/profile/page.tsx`, `components/profile/` | `ProfileForm` (shared by onboarding and editing), `ProfileEditor` (loads the profile, `PUT /api/profile`) |
 
 ### Conventions and gotchas
@@ -259,10 +260,10 @@ Full setup guide: `docs/DEPLOYMENT.md`. Live state:
 
 - PostgreSQL for prod
 - Email: address verification and password reset links (needs an own domain + a mail service)
-- Account deletion, data export
+- Data export
 - Bot protection on signup (e.g. Cloudflare Turnstile) if spam accounts appear
 - A mobile app (React Native/Expo or a PWA) on top of the same API
 - Prompt caching
 - Retry after a failed tutor turn
-- Profile delete
+- Deleting only the learning profile (deleting the whole account exists)
 - Frontend tests (CI runs lint, tsc and build only)

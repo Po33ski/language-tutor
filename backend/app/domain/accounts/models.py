@@ -16,6 +16,10 @@ class WrongPasswordError(Exception):
     """The current password given to confirm a change is incorrect."""
 
 
+class ConfirmationMismatchError(Exception):
+    """The account to delete, named by its email, is not the one that is signed in."""
+
+
 @dataclass(frozen=True)
 class User:
     id: str

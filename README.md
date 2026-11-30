@@ -61,6 +61,7 @@ Every endpoint except health, signup and login requires a session: `Authorizatio
 | `POST /api/auth/logout` | – | 204 | Ends this session. |
 | `GET /api/auth/me` | – | `Account` | The signed-in account; `has_profile` says whether onboarding is done. |
 | `POST /api/auth/password` | `PasswordChange` | 204 | Changes the password (403 if the current one is wrong) and signs out every other session. |
+| `DELETE /api/auth/me` | `AccountDeletion` | 204 | Deletes the account for good, with its sessions, profile, lessons (and their conversations) and progress. 422 if `email` is not the signed-in account's (a second tab may have signed in as someone else); 403 if the password is wrong (counted with failed sign-ins: 429 after 10 in 15 minutes); 409 while the tutor is answering in, or summarizing, one of its lessons (nothing is deleted then). |
 
 #### 3. Profile: [`profiles.py`](backend/app/api/profiles.py)
 
@@ -111,7 +112,7 @@ Sending `content: null` **starts the lesson**: the tutor greets the learner and 
 | **401** | Not signed in (no, unknown or expired session), or wrong email/password at login. |
 | **403** | Wrong current password when changing it. |
 | **404** | The profile or lesson does not exist. |
-| **409** | The lesson has already ended, or the tutor is still answering (one turn at a time per lesson). |
+| **409** | The lesson has already ended, or the tutor is still answering (one turn at a time per lesson; an account cannot be deleted meanwhile either). |
 | **422** | Invalid input, e.g. an empty message or an empty recording. |
 | **413** | The recording is larger than 10 MB. |
 | **429** | Daily limit reached (per account or for the whole app), too many signups from one network or failed logins, or a rate limit hit (`RATE_LIMIT_PER_MINUTE` per account, counted separately for tutor turns (`/messages` + `/end`), `/speech/transcribe` and `/speech/synthesize`). |
@@ -128,6 +129,7 @@ Sending `content: null` **starts the lesson**: the tutor greets the learner and 
 | `AuthResponse` | `token` (the session token; send it as `Authorization: Bearer <token>`), `account` |
 | `Account` | `id`, `email`, `created_at`, `has_profile` |
 | `PasswordChange` | `current_password`, `new_password` |
+| `AccountDeletion` | `email` (the account shown to the user; case does not matter), `password` |
 
 #### Profile: [`models.py`](backend/app/domain/learners/models.py)
 

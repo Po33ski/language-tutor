@@ -1,4 +1,4 @@
-"""Accounts: sign up, sign in, sign out, change the password.
+"""Accounts: sign up, sign in, sign out, change the password, delete the account.
 
 Sessions are opaque bearer tokens (not cookies): the frontend and the API live on
 different sites, where browsers (Safari above all) block third-party cookies.
@@ -13,8 +13,15 @@ from pydantic import BaseModel, EmailStr, Field
 from app.api.deps import AccountsDep, MemoryDep, UsersDep
 from app.api.security import CurrentSessionDep, CurrentUserDep, RateLimiter, client_ip
 from app.config import Settings
-from app.domain.accounts.models import EmailTakenError, User, WrongPasswordError, normalize_email
+from app.domain.accounts.models import (
+    ConfirmationMismatchError,
+    EmailTakenError,
+    User,
+    WrongPasswordError,
+    normalize_email,
+)
 from app.domain.accounts.passwords import PasswordPolicyError
+from app.domain.lessons.models import LessonBusyError
 from app.domain.ports import LearnerMemory
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -52,6 +59,13 @@ class PasswordChange(BaseModel):
     new_password: str = Field(min_length=1, max_length=256)
 
 
+class AccountDeletion(BaseModel):
+    # The account shown to the user. The token may belong to another one (a second tab
+    # signed in as someone else), and that one must not be deleted.
+    email: str = Field(min_length=1, max_length=320)
+    password: str = Field(min_length=1, max_length=256)
+
+
 class Account(BaseModel):
     id: str
     email: str
@@ -68,6 +82,18 @@ class AuthResponse(BaseModel):
 
 def _limiters(request: Request) -> AuthLimiters:
     return request.app.state.auth_limiters
+
+
+def _limit_password_attempts(request: Request, user: User) -> RateLimiter:
+    """For requests that ask a signed-in user for the password again: 429 after too many
+    wrong ones. Record a failure in the returned limiter (shared with signing in)."""
+    failed = _limiters(request).failed_logins_per_email
+    if failed.is_limited(user.email):
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            f"Too many attempts. Wait {LOGIN_WINDOW_MINUTES} minutes and try again.",
+        )
+    return failed
 
 
 async def _account(user: User, memory: LearnerMemory) -> Account:
@@ -142,6 +168,29 @@ async def me(user: CurrentUserDep, memory: MemoryDep) -> Account:
     return await _account(user, memory)
 
 
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_account(
+    data: AccountDeletion, request: Request, user: CurrentUserDep, accounts: AccountsDep
+) -> None:
+    """Delete the account, its sessions and all learning data. This cannot be undone."""
+    failed = _limit_password_attempts(request, user)
+    try:
+        await accounts.delete(user, data.email, data.password)
+    except ConfirmationMismatchError as error:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "You are signed in to another account now. Reload the page and try again.",
+        ) from error
+    except WrongPasswordError as error:
+        failed.record(user.email)
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Your password is incorrect.") from error
+    except LessonBusyError as error:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "The tutor is still working on one of your lessons. Try again in a moment.",
+        ) from error
+
+
 @router.post("/password", status_code=status.HTTP_204_NO_CONTENT)
 async def change_password(
     data: PasswordChange,
@@ -151,12 +200,7 @@ async def change_password(
 ) -> None:
     """Change the password; every other session of this account is signed out."""
     user = session.user
-    failed = _limiters(request).failed_logins_per_email
-    if failed.is_limited(user.email):
-        raise HTTPException(
-            status.HTTP_429_TOO_MANY_REQUESTS,
-            f"Too many attempts. Wait {LOGIN_WINDOW_MINUTES} minutes and try again.",
-        )
+    failed = _limit_password_attempts(request, user)
     try:
         await accounts.change_password(
             user, data.current_password, data.new_password, session.token_hash

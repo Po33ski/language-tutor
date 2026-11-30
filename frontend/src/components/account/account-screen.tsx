@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { DeleteAccountSection } from "@/components/account/delete-account";
 import { useAccount } from "@/components/auth/auth-gate";
 import { MIN_PASSWORD_LENGTH } from "@/components/auth/auth-screen";
 import { AppHeader } from "@/components/brand";
@@ -71,6 +72,8 @@ export function AccountScreen() {
             {signingOut ? "Signing out…" : "Sign out"}
           </button>
         </section>
+
+        <DeleteAccountSection />
       </main>
     </>
   );

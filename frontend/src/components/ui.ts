@@ -1,13 +1,18 @@
 // Shared Tailwind class names, so pages look consistent without a component library.
 // Colors come from the tokens in `app/globals.css` (paper, ink, surface, line, muted,
-// fern, danger). Radius follows the role: pills for actions, rounded-xl for fields,
-// rounded-3xl for large surfaces.
+// fern, danger, danger-fill). Radius follows the role: pills for actions, rounded-xl for
+// fields, rounded-3xl for large surfaces.
 
 export const buttonPrimary =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-ink px-5 text-[15px] font-semibold text-paper transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40";
 
 export const buttonSecondary =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line px-5 text-[15px] font-semibold text-ink transition-colors hover:bg-surface disabled:cursor-not-allowed disabled:opacity-40";
+
+/** For what cannot be undone. White text in both modes: the fill stays a real red in the
+ * dark, where `danger` (meant for text) is too light. */
+export const buttonDanger =
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-danger-fill px-5 text-[15px] font-semibold text-white transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40";
 
 /** Round, icon-only button (give it an `aria-label`). */
 export const iconButton =

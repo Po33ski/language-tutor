@@ -1,9 +1,10 @@
-"""Lesson use cases: starting, running one turn at a time, ending."""
+"""Lesson use cases: starting, running one turn at a time, ending, deleting."""
 
 import asyncio
 import logging
 from collections import defaultdict
 from collections.abc import AsyncIterator, Sequence
+from contextlib import AsyncExitStack
 from datetime import UTC, datetime, timedelta
 
 from app.domain.lessons.clock import ClockPhase, LessonClock
@@ -130,6 +131,12 @@ class LessonService:
         """Run one turn under the lesson's lock and yield what happens."""
         is_kickoff = content is None
         async with self._locks[lesson.id]:
+            # The account may have been deleted since the request was checked: running the
+            # turn anyway would store a new conversation.
+            if await self._memory.get_lesson(lesson.id) is None:
+                yield TurnFailed("This lesson no longer exists.")
+                return
+
             # Checked under the lock so two simultaneous kickoffs cannot both run.
             conversation = await self._tutor.conversation(lesson.id)
             if is_kickoff and conversation.started:
@@ -245,8 +252,42 @@ class LessonService:
                 continue
             try:
                 async with self._locks[lesson.id]:
-                    await self._finish(lesson)
+                    # Re-read under the lock: it may have been ended or deleted meanwhile,
+                    # and saving a deleted lesson would bring it back.
+                    current = await self._memory.get_lesson(lesson.id)
+                    if current is None:
+                        continue
+                    await self._finish(current)
                 ended += 1
             except Exception:
                 logger.exception("Could not end stale lesson %s", lesson.id)
         return ended
+
+    # --- Deleting ----------------------------------------------------------------
+
+    async def delete_learner_data(self, profile_id: str) -> None:
+        """Delete everything stored about a learner: lessons with their conversations, the
+        progress text and the profile. Safe to repeat after a failure.
+
+        Raises `LessonBusyError` while the tutor is answering in, or summarizing, one of the
+        lessons: what it writes at the end would otherwise outlive the deletion.
+        """
+        # In batches, because one listing may not hold every lesson.
+        while lessons := await self._memory.list_lessons(profile_id):
+            await self._delete_lessons(lessons)
+        await self._memory.delete_learner(profile_id)
+
+    async def _delete_lessons(self, lessons: Sequence[Lesson]) -> None:
+        locks = [self._locks[lesson.id] for lesson in lessons]
+        if any(lock.locked() for lock in locks):
+            raise LessonBusyError
+        async with AsyncExitStack() as held:
+            # Taking a free lock does not yield to other tasks, so all of them are still free.
+            for lock in locks:
+                await held.enter_async_context(lock)
+            for lesson in lessons:
+                # The conversation first: the lesson record is the only way to find it.
+                await self._tutor.forget(lesson.id)
+                await self._memory.delete_lesson(lesson.id)
+        for lesson in lessons:
+            self._locks.pop(lesson.id, None)

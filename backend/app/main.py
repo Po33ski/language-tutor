@@ -55,11 +55,6 @@ def create_app(
             await users.purge()
             app.state.settings = settings
             app.state.users = users
-            app.state.accounts = AccountService(
-                users,
-                Argon2Hasher(),
-                HibpBreachChecker(http) if settings.password_breach_check else None,
-            )
             app.state.auth_limiters = AuthLimiters.from_settings(settings)
             app.state.rate_limiter = (
                 RateLimiter(settings.rate_limit_per_minute)
@@ -86,6 +81,12 @@ def create_app(
                 summarizer=summarizer or build_summarizer(settings),
                 moderator=active_moderator,
                 recent_summaries_count=settings.recent_summaries_count,
+            )
+            app.state.accounts = AccountService(
+                users,
+                Argon2Hasher(),
+                HibpBreachChecker(http) if settings.password_breach_check else None,
+                app.state.lessons,
             )
             # Background jobs, so startup is not delayed: summarize lessons left open last
             # time, and load the speech and moderation models.

@@ -101,6 +101,9 @@ class LearnerMemoryStore:
         )
         return [Lesson.model_validate(item.value) for item in items]
 
+    async def delete_lesson(self, lesson_id: str) -> None:
+        await self._store.adelete(LESSONS_NS, lesson_id)
+
     async def recent_summaries(self, user_id: str, count: int) -> list[dict]:
         """The `count` most recent lesson summaries, oldest first (prompt-ready dicts)."""
         lessons = [lesson for lesson in await self.list_lessons(user_id) if lesson.summary]
@@ -120,3 +123,10 @@ class LearnerMemoryStore:
         progress = Progress(text=text, updated_at=_now())
         await self._store.aput(_progress_ns(user_id), "progress", progress.model_dump(mode="json"))
         return progress
+
+    # --- Deleting -----------------------------------------------------------------
+
+    async def delete_learner(self, user_id: str) -> None:
+        """Delete the progress text and the profile; lessons are deleted one by one."""
+        await self._store.adelete(_progress_ns(user_id), "progress")
+        await self._store.adelete(PROFILES_NS, user_id)

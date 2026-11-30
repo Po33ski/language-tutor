@@ -54,11 +54,17 @@ every request: Authorization: Bearer <token> ──► SHA-256(token) looked up 
 - **Sessions:** expire after `SESSION_IDLE_DAYS` (30) without use and after `SESSION_MAX_DAYS` (90) in any case; using a session slides its expiry (written at most hourly). Logout deletes the session; a password change deletes all other sessions of the account.
 - **Abuse limits** (signup is open, and each turn costs LLM tokens):
   - per account and per UTC day: tutor turns (`USER_DAILY_TUTOR_TURNS`, 200) and transcriptions (`USER_DAILY_TRANSCRIPTIONS`, 200); for the whole app: `DAILY_TUTOR_TURNS_TOTAL` (2000). Counted atomically in `users.db` (`daily_usage`);
-  - in memory per IP: `SIGNUPS_PER_IP_PER_HOUR` (5, successful signups), 30 failed logins per 15 min; per email: 10 failed logins per 15 min (also guards the current-password check);
+  - in memory per IP: `SIGNUPS_PER_IP_PER_HOUR` (5, successful signups), 30 failed logins per 15 min; per email: 10 failed logins per 15 min (also guards the password checks before a password change and an account deletion);
   - per account per minute and endpoint group (`RATE_LIMIT_PER_MINUTE`, 30; not per IP, so people on one network do not share a budget): tutor turns (`/messages`, `/end`), `/speech/transcribe`, `/speech/synthesize`.
 - **No email yet:** no verification and no reset links. A forgotten password is reset with an admin command on the server (`python -m app.cli reset-password EMAIL`), which sets a temporary password and signs out every session.
 - **Profiles from before accounts** stay in the store unlinked; `python -m app.cli claim-profile EMAIL` links the most recently used one (with its lessons and progress) to an account.
-- **Frontend:** `AuthGate` (in the root layout) shows the sign-in / create-account screen until a stored token is confirmed by `GET /api/auth/me`, then provides the account through `useAccount()`. A new account goes straight to onboarding. Any 401 clears the token, which brings the sign-in screen back. `/account` changes the password and signs out.
+- **Deleting an account** (`DELETE /api/auth/me`, the last section of `/account`): the dialog shows the account's email and asks for its password, like a password change (wrong ones count as failed logins). The client also sends the email it shows and the server compares it, because the stored token may belong to another account than the one on screen (a second tab signed in as someone else). `AccountService.delete` then removes, in this order:
+  1. every lesson: its conversation (checkpointer thread), then its store record (the record is the only way to find the conversation);
+  2. the progress text and the profile;
+  3. the account with its sessions and usage counters. It goes last, so a failure halfway leaves an account that can sign in and try again, never data without an owner.
+
+  `LessonService.delete_learner_data` takes the locks of all the lessons first and refuses (409) if one is running: a turn or a summary that finishes later would write its data back. For the same reason `run_turn` and `end_stale` re-read the lesson under its lock and stop if it is gone. Backups keep the data until they rotate (see DEPLOYMENT.md).
+- **Frontend:** `AuthGate` (in the root layout) shows the sign-in / create-account screen until a stored token is confirmed by `GET /api/auth/me`, then provides the account through `useAccount()`. A new account goes straight to onboarding. Any 401 clears the token, which brings the sign-in screen back. `/account` changes the password, signs out and deletes the account.
 - **Browser hardening:** a Content-Security-Policy (`next.config.ts`) whose `connect-src` allows only the site and the API, so even injected script could not send the token elsewhere; no nonces, because nonces need fully dynamic rendering and Partial Prerendering is on. React escapes all rendered text.
 
 ## Onboarding questionnaire

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import {
   createContext,
   use,
@@ -22,6 +23,8 @@ interface AccountContextValue {
   /** Re-read the account (e.g. after onboarding created the profile). */
   refresh: () => Promise<void>;
   signOut: () => Promise<void>;
+  /** Delete the account for good and show the sign-in screen. Throws if it fails. */
+  deleteAccount: (password: string) => Promise<void>;
 }
 
 const AccountContext = createContext<AccountContextValue | null>(null);
@@ -49,6 +52,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
   // so signed-in users do not see the sign-in screen flash.
   const hydrated = useSyncExternalStore(subscribeNever, () => true, () => false);
   const token = useSessionToken();
+  const router = useRouter();
+  const [accountDeleted, setAccountDeleted] = useState(false);
   const [check, setCheck] = useState<Check | null>(null);
   const [attempt, setAttempt] = useState(0);
 
@@ -59,7 +64,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
     const controller = new AbortController();
     api
       .getAccount(controller.signal)
-      .then((account) => setCheck({ token, status: "signed-in", account }))
+      .then((account) => {
+        setCheck({ token, status: "signed-in", account });
+        setAccountDeleted(false);
+      })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         // A 401 has already cleared the token; anything else means the server is down.
@@ -81,15 +89,29 @@ export function AuthGate({ children }: { children: ReactNode }) {
     setSessionToken(null);
   }, []);
 
+  const email = check?.status === "signed-in" ? check.account.email : "";
+  const deleteAccount = useCallback(
+    async (password: string) => {
+      await api.deleteAccount(email, password);
+      setAccountDeleted(true);
+      // Whoever signs in next starts on the home page, not on the account page.
+      router.replace("/");
+      setSessionToken(null);
+    },
+    [router, email],
+  );
+
   const current = check !== null && check.token === token ? check : null;
   const value = useMemo(
     () =>
-      current?.status === "signed-in" ? { account: current.account, refresh, signOut } : null,
-    [current, refresh, signOut],
+      current?.status === "signed-in"
+        ? { account: current.account, refresh, signOut, deleteAccount }
+        : null,
+    [current, refresh, signOut, deleteAccount],
   );
 
   if (!hydrated) return <Pending />;
-  if (token === null) return <AuthScreen />;
+  if (token === null) return <AuthScreen accountDeleted={accountDeleted} />;
   if (current === null) return <Pending />;
   if (current.status === "offline") {
     return (

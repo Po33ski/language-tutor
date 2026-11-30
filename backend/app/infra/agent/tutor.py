@@ -92,6 +92,9 @@ class LangGraphTutor:
     def reply(self, lesson_id: str, text: str, clock_note: str | None) -> AsyncIterator[TutorEvent]:
         return self._stream(lesson_id, {"messages": [learner_message(text, clock_note)]})
 
+    async def forget(self, lesson_id: str) -> None:
+        await self._graph.checkpointer.adelete_thread(lesson_id)
+
     async def _stream(self, lesson_id: str, inputs: dict) -> AsyncIterator[TutorEvent]:
         async for mode, data in self._graph.astream(
             inputs, thread_config(lesson_id), stream_mode=["messages", "updates"]

@@ -14,8 +14,11 @@ type Mode = "sign-in" | "sign-up";
 // Mirrors the backend policy (NIST SP 800-63B-4), which has the final word.
 export const MIN_PASSWORD_LENGTH = 15;
 
-/** Sign in, or create an account. Rendered by `AuthGate` instead of the app. */
-export function AuthScreen() {
+/**
+ * Sign in, or create an account. Rendered by `AuthGate` instead of the app.
+ * `accountDeleted`: the learner has just deleted their account, so the screen says so.
+ */
+export function AuthScreen({ accountDeleted }: { accountDeleted: boolean }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("sign-in");
   const [showPassword, setShowPassword] = useState(false);
@@ -54,10 +57,17 @@ export function AuthScreen() {
         <Wordmark />
         <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-8 py-10">
           <header className="flex flex-col gap-3">
-            <h1 className={pageTitle}>{signingUp ? "Create your account" : "Welcome back"}</h1>
+            <h1 className={pageTitle}>
+              {signingUp
+                ? "Create your account"
+                : accountDeleted
+                  ? "Account deleted"
+                  : "Welcome back"}
+            </h1>
             <p className="text-[17px] leading-relaxed text-muted">
-              Practice English by talking with an AI tutor. It corrects you as you go and
-              remembers what to work on next time.
+              {accountDeleted && !signingUp
+                ? "Your account, lessons and progress are gone. You can create a new account whenever you like."
+                : "Practice English by talking with an AI tutor. It corrects you as you go and remembers what to work on next time."}
             </p>
           </header>
 
