@@ -7,7 +7,13 @@ from weakref import WeakValueDictionary
 
 from langgraph.store.base import BaseStore
 
-from app.domain.learners.models import LessonMode, Profile, ProfileCreate, Progress
+from app.domain.learners.models import (
+    DEFAULT_ANSWER_PAUSE_SECONDS,
+    LessonMode,
+    Profile,
+    ProfileCreate,
+    Progress,
+)
 from app.domain.lessons.models import Lesson, LessonStatus
 
 PROFILES_NS = ("profiles",)
@@ -83,6 +89,7 @@ class LearnerMemoryStore:
         topic: str,
         duration_minutes: int | None = None,
         mode: LessonMode = LessonMode.CLASSIC,
+        answer_pause_seconds: int = DEFAULT_ANSWER_PAUSE_SECONDS,
     ) -> Lesson:
         lesson = Lesson(
             id=uuid4().hex,
@@ -91,6 +98,7 @@ class LearnerMemoryStore:
             created_at=_now(),
             duration_minutes=duration_minutes,
             mode=mode,
+            answer_pause_seconds=answer_pause_seconds,
         )
         await self._store.aput(LESSONS_NS, lesson.id, lesson.model_dump(mode="json"))
         return lesson

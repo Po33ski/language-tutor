@@ -20,19 +20,15 @@ import {
 import { buttonPrimary, errorText } from "@/components/ui";
 import type { LessonSession } from "@/hooks/use-lesson";
 import { useLiveListening, type LiveListening } from "@/hooks/use-live-listening";
-import {
-  HANDS_FREE_PAUSES,
-  setHandsFreePause,
-  setLiveCaptions,
-  useLiveCaptions,
-  type HandsFreePause,
-} from "@/lib/voice-settings";
+import { ANSWER_PAUSES, DEFAULT_ANSWER_PAUSE } from "@/lib/answer-pause";
+import { setLiveCaptions, useLiveCaptions } from "@/lib/voice-settings";
 
 type AudioReady = { context: AudioContext; running: boolean } | null;
 
 /**
  * A live lesson: a spoken conversation without buttons to press. The microphone listens,
- * an answer is sent when the learner pauses, and talking over the tutor interrupts it.
+ * an answer is sent after a long pause (or with "Send now"), and talking over the tutor
+ * interrupts it.
  */
 export function LiveLessonView({ session }: { session: LessonSession }) {
   const audio = useAudioContext();
@@ -91,15 +87,20 @@ function LiveConversation({
   session: LessonSession;
   audioContext: AudioContext;
 }) {
-  const { isActive, draft, ending, speaker } = session;
+  const { lesson, isActive, draft, ending, speaker } = session;
   const [muted, setMuted] = useState(false);
   const [typing, setTyping] = useState(false);
+  // Changed in the status line, for this lesson only; the profile has the lasting one.
+  const [changedPause, setChangedPause] = useState<number | null>(null);
+  const pause = changedPause ?? lesson?.answer_pause_seconds ?? DEFAULT_ANSWER_PAUSE;
   const captions = useLiveCaptions();
   const levelRef = useRef<HTMLDivElement>(null);
 
   const listening = useLiveListening({
     audioContext,
-    enabled: isActive && !ending && !muted,
+    enabled: isActive && !ending,
+    muted,
+    pauseMs: pause * 1000,
     tutorSpeaking: speaker.playing,
     onSpeech: speaker.stop,
     onSend: session.send,
@@ -112,14 +113,32 @@ function LiveConversation({
         <VoiceRing
           levelRef={levelRef}
           state={ringState(session, listening, muted)}
-          hearing={listening.status === "hearing" && listening.listening}
+          answer={
+            listening.answering ? (listening.status === "waiting" ? "waiting" : "hearing") : null
+          }
         />
-        <LiveStatus session={session} listening={listening} muted={muted} />
+        <LiveStatus
+          session={session}
+          listening={listening}
+          muted={muted}
+          pause={pause}
+          onPauseChange={setChangedPause}
+        />
         {captions ? <Captions session={session} /> : null}
         <LatestCorrection session={session} />
       </div>
 
       <div className="mx-auto flex w-full max-w-xl flex-col gap-3 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+        {listening.answering ? (
+          <button
+            type="button"
+            className={`${buttonPrimary} self-center`}
+            onClick={listening.sendNow}
+          >
+            Send now
+            <SendIcon className="size-4" />
+          </button>
+        ) : null}
         {session.error ? (
           <p className={`${errorText} text-center`} role="alert">
             {session.error}
@@ -224,30 +243,34 @@ function ringState(session: LessonSession, listening: LiveListening, muted: bool
 
 /**
  * The one large thing on the screen: green while the learner speaks (it swells with
- * their voice), black with spreading rings while the tutor speaks, a turning arc while
- * the tutor thinks.
+ * their voice), pale green with a shrinking arc while their answer waits to be sent,
+ * black with spreading rings while the tutor speaks, a turning arc while the tutor
+ * thinks.
  */
 function VoiceRing({
   levelRef,
   state,
-  hearing,
+  answer,
 }: {
   levelRef: React.RefObject<HTMLDivElement | null>;
   state: RingState;
-  hearing: boolean;
+  answer: "hearing" | "waiting" | null;
 }) {
   const disk =
     state === "speaking"
       ? "bg-ink"
-      : hearing
+      : answer === "hearing"
         ? "bg-fern"
-        : state === "unavailable"
-          ? "bg-surface ring-2 ring-danger"
-          : state === "muted"
-            ? "bg-surface opacity-60"
-            : "bg-surface";
+        : answer === "waiting"
+          ? "bg-fern-soft"
+          : state === "unavailable"
+            ? "bg-surface ring-2 ring-danger"
+            : state === "muted"
+              ? "bg-surface opacity-60"
+              : "bg-surface";
   return (
     <div
+      ref={levelRef}
       className="relative flex size-36 shrink-0 items-center justify-center sm:size-52"
       aria-hidden
     >
@@ -259,12 +282,27 @@ function VoiceRing({
       ) : null}
       {/* Swells with the speech probability the detector hears, frame by frame. */}
       <div
-        ref={levelRef}
         className={`absolute inset-0 rounded-full bg-fern/25 transition-[transform,opacity] duration-100 [transform:scale(calc(1+var(--level,0)*0.22))] motion-reduce:[transform:none] ${
           state === "listening" ? "opacity-100" : "opacity-0"
         }`}
       />
       <div className={`relative size-full rounded-full transition-colors duration-300 ${disk}`} />
+      {/* Shrinks to nothing until the answer is sent. */}
+      {state === "listening" && answer === "waiting" ? (
+        <svg viewBox="0 0 100 100" className="absolute inset-0 size-full -rotate-90">
+          <circle
+            cx="50"
+            cy="50"
+            r="48"
+            fill="none"
+            stroke="var(--fern)"
+            strokeWidth="3"
+            pathLength="100"
+            strokeDasharray="100"
+            className="[stroke-dashoffset:calc((1-var(--wait,1))*100px)]"
+          />
+        </svg>
+      ) : null}
       {state === "thinking" ? (
         <svg
           viewBox="0 0 100 100"
@@ -290,10 +328,15 @@ function LiveStatus({
   session,
   listening,
   muted,
+  pause,
+  onPauseChange,
 }: {
   session: LessonSession;
   listening: LiveListening;
   muted: boolean;
+  /** Seconds of silence after which an answer is sent. */
+  pause: number;
+  onPauseChange: (seconds: number) => void;
 }) {
   const { speaker, draft, ending, queuedAnswers } = session;
   let title: string;
@@ -325,11 +368,22 @@ function LiveStatus({
     title = "Getting the microphone ready…";
   } else if (listening.status === "hearing") {
     title = "Hearing you…";
+  } else if (listening.status === "waiting") {
+    title = "Take your time";
+    detail = (
+      <>
+        {/* Counts every second: too much for a screen reader to read out. */}
+        <span className="tabular-nums" aria-hidden>
+          Sending in {listening.secondsLeft} s. Keep talking to add more.
+        </span>
+        <span className="sr-only">Keep talking to add more.</span>
+      </>
+    );
   } else {
     title = "Listening";
     detail = (
       <>
-        Pause for <PauseSelect value={listening.pause} /> to send.
+        Pause for <PauseSelect value={pause} onChange={onPauseChange} /> to send.
       </>
     );
   }
@@ -451,17 +505,23 @@ function RoundToggle({
   );
 }
 
-function PauseSelect({ value }: { value: HandsFreePause }) {
+function PauseSelect({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange: (seconds: number) => void;
+}) {
   return (
     <select
       value={value}
-      onChange={(event) => setHandsFreePause(Number(event.target.value) as HandsFreePause)}
-      aria-label="Silence before your answer is sent"
+      onChange={(event) => onChange(Number(event.target.value))}
+      aria-label="Silence before your answer is sent, in this lesson"
       className="cursor-pointer appearance-none rounded-sm bg-transparent font-semibold text-ink underline decoration-line decoration-2 underline-offset-4 hover:decoration-ink"
     >
-      {HANDS_FREE_PAUSES.map((pause) => (
-        <option key={pause} value={pause}>
-          {pause / 1000} s
+      {ANSWER_PAUSES.map((seconds) => (
+        <option key={seconds} value={seconds}>
+          {seconds} s
         </option>
       ))}
     </select>

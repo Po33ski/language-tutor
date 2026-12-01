@@ -1,9 +1,9 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from langchain_core.messages import AIMessage
 
-from app.domain.learners.models import LessonMode
-from app.domain.lessons.models import LessonContext
+from app.domain.learners.models import LessonMode, Profile
+from app.domain.lessons.models import Lesson, LessonContext
 from app.infra.agent.tutor import initial_state
 from tests.conftest import mistake_call, parse_sse
 
@@ -163,6 +163,37 @@ def test_lesson_keeps_the_mode_it_started_in(make_client, profile_payload) -> No
 
     response = client.put("/api/profile", json={**profile, "lesson_mode": "video"})
     assert response.status_code == 422
+
+
+def test_lesson_keeps_the_answer_pause_it_started_with(make_client, profile_payload) -> None:
+    client = make_client([])
+    created = client.post("/api/profile", json=profile_payload).json()
+    assert created["answer_pause_seconds"] == 5  # the default
+    first = client.post("/api/lessons", json={}).json()
+    assert first["answer_pause_seconds"] == 5
+
+    profile = {**profile_payload, "answer_pause_seconds": 10}
+    assert client.put("/api/profile", json=profile).json()["answer_pause_seconds"] == 10
+    second = client.post("/api/lessons", json={}).json()
+    assert second["answer_pause_seconds"] == 10
+    # Changing the setting applies to the next lesson only.
+    lesson = client.get(f"/api/lessons/{first['id']}").json()["lesson"]
+    assert lesson["answer_pause_seconds"] == 5
+
+    # The learner always gets at least 5 seconds to think.
+    for seconds in (4, 11):
+        response = client.put("/api/profile", json={**profile, "answer_pause_seconds": seconds})
+        assert response.status_code == 422
+
+
+def test_profiles_and_lessons_from_before_the_answer_pause_get_the_default() -> None:
+    profile = Profile(
+        id="u1", created_at=datetime.now(UTC), name="Anna", level="B1", main_topic="Travel"
+    )
+    lesson = Lesson(id="l1", user_id="u1", topic="Travel", created_at=datetime.now(UTC))
+    for model in (profile, lesson):
+        stored = model.model_dump(mode="json", exclude={"answer_pause_seconds"})
+        assert type(model).model_validate(stored).answer_pause_seconds == 5
 
 
 def test_lesson_mode_reaches_the_tutor_state() -> None:

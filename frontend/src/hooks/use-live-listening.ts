@@ -4,30 +4,38 @@ import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } fro
 
 import { useHandsFree, type ListeningStatus } from "@/hooks/use-hands-free";
 import { api } from "@/lib/api/client";
-import { useHandsFreePause, type HandsFreePause } from "@/lib/voice-settings";
 
 interface LiveListeningOptions {
   audioContext: AudioContext;
-  /** The lesson takes answers and the learner has not muted the microphone. */
+  /** The lesson takes answers. */
   enabled: boolean;
+  muted: boolean;
+  /** Silence after which an answer is sent, in ms. */
+  pauseMs: number;
   /** The tutor's voice is playing: speech must be clearer to count. */
   tutorSpeaking: boolean;
   /** The learner started talking, e.g. to stop the tutor's voice. */
   onSpeech: () => void;
   onSend: (content: string) => void;
-  /** Gets the detector's speech probability as the CSS variable `--level`. */
+  /** Gets the CSS variables `--level` (the detector's speech probability) and `--wait`
+   * (the part of the countdown that is left). */
   levelRef: RefObject<HTMLElement | null>;
 }
 
 export interface LiveListening {
   status: ListeningStatus;
-  /** Listening now: enabled, the tab is visible and the microphone is open. */
+  /** Listening now: enabled, not muted, the tab is visible and the microphone is open. */
   listening: boolean;
+  /** The learner is in the middle of an answer, talking or thinking. */
+  answering: boolean;
+  /** While `status` is "waiting": seconds until the answer is sent. */
+  secondsLeft: number;
+  /** Sends the current answer without waiting for the rest of the silence. */
+  sendNow: () => void;
   /** Answers being transcribed. */
   transcribing: number;
   /** The last answer could not be transcribed. */
   problem: string | null;
-  pause: HandsFreePause;
 }
 
 /**
@@ -37,12 +45,13 @@ export interface LiveListening {
 export function useLiveListening({
   audioContext,
   enabled,
+  muted,
+  pauseMs,
   tutorSpeaking,
   onSpeech,
   onSend,
   levelRef,
 }: LiveListeningOptions): LiveListening {
-  const pause = useHandsFreePause();
   const visible = usePageVisible();
   const [transcribing, setTranscribing] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
@@ -54,6 +63,8 @@ export function useLiveListening({
   });
 
   function handleAnswer(audio: Blob) {
+    // Cut off by the end of the lesson: nobody will answer it.
+    if (!enabled) return;
     setProblem(null);
     setTranscribing((count) => count + 1);
     queueRef.current = queueRef.current.then(async () => {
@@ -70,11 +81,11 @@ export function useLiveListening({
   }
 
   // Not listening in a hidden tab: the learner may be talking to someone else.
-  const active = enabled && visible;
-  const status = useHandsFree({
+  const active = enabled && !muted && visible;
+  const { status, secondsLeft, sendNow } = useHandsFree({
     audioContext,
     active,
-    pauseMs: pause,
+    pauseMs,
     tutorSpeaking,
     onSpeech: () => {
       setProblem(null);
@@ -84,12 +95,15 @@ export function useLiveListening({
     levelRef,
   });
 
+  const answering = active && (status === "hearing" || status === "waiting");
   return {
     status,
-    listening: active && (status === "listening" || status === "hearing"),
+    listening: answering || (active && status === "listening"),
+    answering,
+    secondsLeft,
+    sendNow,
     transcribing,
     problem,
-    pause,
   };
 }
 

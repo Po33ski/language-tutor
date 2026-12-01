@@ -7,7 +7,7 @@ from typing import Literal, TypedDict
 
 from pydantic import BaseModel, Field
 
-from app.domain.learners.models import LessonMode, Profile
+from app.domain.learners.models import DEFAULT_ANSWER_PAUSE_SECONDS, LessonMode, Profile
 from app.domain.moderation.policy import ModerationVerdict
 
 
@@ -56,6 +56,8 @@ class Lesson(BaseModel):
     duration_minutes: int | None = None
     # Copied from the profile when the lesson is created; fixed for the whole lesson.
     mode: LessonMode = LessonMode.CLASSIC
+    # Copied from the profile when the lesson is created; used by live lessons.
+    answer_pause_seconds: int = DEFAULT_ANSWER_PAUSE_SECONDS
     ended_at: datetime | None = None
     summary: LessonSummary | None = None
 

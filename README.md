@@ -135,7 +135,7 @@ Sending `content: null` **starts the lesson**: the tutor greets the learner and 
 
 | Model | Fields |
 |---|---|
-| `ProfileCreate` | `name` (1–50 chars), `level`, `main_topic`, `goal` (optional), `preferences` (optional dict: `notes` from the form, other keys saved by the tutor), `lesson_minutes` (5–30, default 15), `lesson_mode` (`classic` / `live`, default `classic`; used by the next lessons) |
+| `ProfileCreate` | `name` (1–50 chars), `level`, `main_topic`, `goal` (optional), `preferences` (optional dict: `notes` from the form, other keys saved by the tutor), `lesson_minutes` (5–30, default 15), `lesson_mode` (`classic` / `live`, default `classic`; used by the next lessons), `answer_pause_seconds` (5–10, default 5: in live lessons, the silence after which an answer is sent; used by the next lessons) |
 | `Profile` | `ProfileCreate` fields + server-assigned `id` and `created_at` |
 | `EnglishLevel` | enum `A1`–`C2`; any other value is rejected with 422 |
 | `LessonMode` | enum `classic` (chat) / `live` (spoken conversation); any other value is rejected with 422 |
@@ -147,7 +147,7 @@ The "*Create* model + full model" pattern is common: the client sends only what 
 | Model | Fields |
 |---|---|
 | `LessonCreate` | `topic` (optional); the lesson belongs to the signed-in account |
-| `Lesson` | `id`, `user_id`, `topic`, `status`, `created_at` (the lesson clock starts here), `duration_minutes` (copied from the profile; `null` for older lessons), `mode` (copied from the profile; fixed for the lesson; `classic` for older lessons), `ended_at`, `summary` |
+| `Lesson` | `id`, `user_id`, `topic`, `status`, `created_at` (the lesson clock starts here), `duration_minutes` (copied from the profile; `null` for older lessons), `mode` (copied from the profile; fixed for the lesson; `classic` for older lessons), `answer_pause_seconds` (copied from the profile; 5 for older lessons), `ended_at`, `summary` |
 | `LessonStatus` | `active` (in progress), `summarized` (ended with a summary), `discarded` (ended before the learner wrote anything) |
 | `LessonSummary` | `summary` (2–3 sentences), `practiced`, `recurring_mistakes`, `vocabulary`, `next_steps` |
 | `LessonDetail` | `lesson`, `messages`, `mistakes`, `vocabulary`, `time_left_seconds` (counted by the server; `null` for ended or untimed lessons) |
