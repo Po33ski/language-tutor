@@ -36,6 +36,13 @@ def test_prompt_for_first_lesson() -> None:
     assert "No previous lessons yet." in prompt
 
 
+def test_the_answer_pause_is_not_in_the_prompt() -> None:
+    # It only tells the frontend when to send an answer.
+    profile = {"name": "Anna", "preferences": {"notes": "British English"}}
+    with_pause = build_system_prompt({"profile": {**profile, "answer_pause_seconds": 10}})
+    assert with_pause == build_system_prompt({"profile": profile})
+
+
 def test_prompt_explains_the_lesson_clock() -> None:
     timed = build_system_prompt({"profile": {"name": "Anna"}, "lesson_minutes": 20})
     assert "This lesson lasts 20 minutes." in timed

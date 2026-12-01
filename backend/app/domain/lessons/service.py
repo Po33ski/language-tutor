@@ -83,7 +83,11 @@ class LessonService:
             raise ProfileRequiredError
         topic = (topic or "").strip() or profile.main_topic
         return await self._memory.create_lesson(
-            profile.id, topic, profile.lesson_minutes, profile.lesson_mode
+            profile.id,
+            topic,
+            profile.lesson_minutes,
+            profile.lesson_mode,
+            profile.answer_pause_seconds,
         )
 
     async def list_for_learner(self, profile_id: str) -> list[Lesson]:

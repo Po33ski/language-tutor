@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { CloseIcon } from "@/components/icons";
 import { buttonPrimary, errorText, fieldLabel, hint, input } from "@/components/ui";
+import { ANSWER_PAUSES, DEFAULT_ANSWER_PAUSE } from "@/lib/answer-pause";
 import {
   ApiError,
   type EnglishLevel,
@@ -75,6 +76,9 @@ export function ProfileForm({
     initial?.lesson_minutes ?? DEFAULT_LESSON_MINUTES,
   );
   const [lessonMode, setLessonMode] = useState<LessonMode>(initial?.lesson_mode ?? "classic");
+  const [answerPause, setAnswerPause] = useState(
+    initial?.answer_pause_seconds ?? DEFAULT_ANSWER_PAUSE,
+  );
   const [goal, setGoal] = useState(initial?.goal ?? "");
   const [notes, setNotes] = useState(initial?.preferences?.[NOTES_KEY] ?? "");
   const [tutorPreferences, setTutorPreferences] = useState(() =>
@@ -100,6 +104,7 @@ export function ProfileForm({
         preferences,
         lesson_minutes: lessonMinutes,
         lesson_mode: lessonMode,
+        answer_pause_seconds: answerPause,
       });
       setSaved(true);
     } catch (caught) {
@@ -229,6 +234,31 @@ export function ProfileForm({
           ))}
         </div>
       </fieldset>
+
+      {lessonMode === "live" ? (
+        <fieldset>
+          <legend className={fieldLabel}>How much time do you need to think?</legend>
+          <p className={`${hint} mb-3 mt-1`}>
+            Your answer is sent after this much silence. Tap Send now to skip the wait.
+          </p>
+          <div className="grid grid-cols-3 gap-2">
+            {ANSWER_PAUSES.map((seconds) => (
+              <label key={seconds} className={`${choiceCard} items-center text-center`}>
+                <input
+                  type="radio"
+                  name="answer-pause"
+                  value={seconds}
+                  checked={answerPause === seconds}
+                  onChange={() => setAnswerPause(seconds)}
+                  className="sr-only"
+                />
+                <span className="text-lg font-bold">{seconds}</span>
+                <span className="text-sm text-muted group-has-checked:text-paper/75">seconds</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ) : null}
 
       <Field label="Your goal (optional)" htmlFor="goal">
         <textarea

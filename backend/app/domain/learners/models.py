@@ -26,6 +26,10 @@ MIN_LESSON_MINUTES = 5
 MAX_LESSON_MINUTES = 30
 DEFAULT_LESSON_MINUTES = 15
 
+MIN_ANSWER_PAUSE_SECONDS = 5
+MAX_ANSWER_PAUSE_SECONDS = 10
+DEFAULT_ANSWER_PAUSE_SECONDS = 5
+
 
 class ProfileCreate(BaseModel):
     """The learner's main preferences: set in the onboarding form, editable later."""
@@ -42,6 +46,13 @@ class ProfileCreate(BaseModel):
     )
     # Mode of the next lessons; a lesson keeps the mode it started in.
     lesson_mode: LessonMode = LessonMode.CLASSIC
+    # Live lessons: the silence after which the learner's answer is sent. Only the frontend
+    # uses it; it is not one of the `preferences`, which the tutor's prompt contains.
+    answer_pause_seconds: int = Field(
+        default=DEFAULT_ANSWER_PAUSE_SECONDS,
+        ge=MIN_ANSWER_PAUSE_SECONDS,
+        le=MAX_ANSWER_PAUSE_SECONDS,
+    )
 
 
 class Profile(ProfileCreate):

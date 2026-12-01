@@ -383,6 +383,11 @@ export interface components {
             duration_minutes?: number | null;
             /** @default classic */
             mode: components["schemas"]["LessonMode"];
+            /**
+             * Answer Pause Seconds
+             * @default 5
+             */
+            answer_pause_seconds: number;
             /** Ended At */
             ended_at?: string | null;
             summary?: components["schemas"]["LessonSummary"] | null;
@@ -485,6 +490,11 @@ export interface components {
             lesson_minutes: number;
             /** @default classic */
             lesson_mode: components["schemas"]["LessonMode"];
+            /**
+             * Answer Pause Seconds
+             * @default 5
+             */
+            answer_pause_seconds: number;
             /** Id */
             id: string;
             /**
@@ -519,6 +529,11 @@ export interface components {
             lesson_minutes: number;
             /** @default classic */
             lesson_mode: components["schemas"]["LessonMode"];
+            /**
+             * Answer Pause Seconds
+             * @default 5
+             */
+            answer_pause_seconds: number;
         };
         /**
          * Progress
