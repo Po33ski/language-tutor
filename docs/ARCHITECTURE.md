@@ -101,6 +101,9 @@ START → tutor ──(tool calls?)──► tools ──► tutor → END
   - `add_vocabulary(word, meaning, example)` — appends to `vocabulary`.
   - `save_preference(key, value)` — writes to the long-term profile.
 - **Middleware:** `tutor_prompt` builds the system prompt from lesson state; `LessonClockNotes` puts each learner message's clock note in front of it for the model (see "Lesson length" below); `end_turn_if_already_replied` skips the model call after tool results when the tutor already wrote its reply together with the tool calls (otherwise Haiku sometimes repeats the reply, or ends with an empty one).
+- **Failed and interrupted tool calls:** the API requires a result for every tool call, in the message right after it. Two layers keep that true:
+  - A tool that raises does not end the turn: `ToolErrorMiddleware` turns the exception into an error result, the tutor goes on, and the exception is logged. The model is told only that nothing was saved, not why.
+  - A turn can also stop while its tools run: the learner closes the page (the server cancels the turn) or the server restarts. The call then stays in the lesson state without a result. The `MissingToolResults` middleware adds an error result for it in the model's view (`app/infra/agent/tool_results.py`); the state is not changed, so lessons saved that way earlier work again too. The reply of the interrupted turn is still lost.
 - **Correction quality:** rules in the prompt (one natural version, smallest change, check prepositions/articles/collocations, ask instead of guessing) were checked on 15 typical learner sentences, 7 of them not mentioned in the prompt and 1 already correct.
 - **Corrections UX:** the tutor mentions a correction briefly and naturally in its reply; full details (original, corrected, explanation) are shown in a side panel fed by `mistakes`.
 
