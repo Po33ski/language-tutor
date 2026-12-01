@@ -31,3 +31,6 @@ next-env.d.ts
 
 # Eval results (may contain model output; regenerate with evals.run)
 backend/evals/runs/
+
+# Caddy sites of other apps on the server, written by their own deployments
+deploy/sites/

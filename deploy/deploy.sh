@@ -11,6 +11,8 @@ main() {
     [[ -f .env ]] || { echo "deploy/.env is missing (copy .env.example)" >&2; exit 1; }
 
     echo "Deploying $(git rev-parse --short HEAD)"
+    # Caddy sites of other apps (Caddyfile: import); created here so the folder belongs to this user, not root
+    mkdir -p sites
     docker compose build backend
     docker compose up -d --remove-orphans
 

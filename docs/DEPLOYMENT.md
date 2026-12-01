@@ -23,7 +23,7 @@ Each workflow runs only when its part of the repo changed (`backend/` + `deploy/
 |---|---|
 | `backend/Dockerfile` | CPU-only backend image (`uv sync --extra cpu`), built on the server |
 | `deploy/compose.yaml` | Backend + Caddy, with volumes for data, models and certificates |
-| `deploy/Caddyfile` | Reverse proxy with automatic Let's Encrypt HTTPS |
+| `deploy/Caddyfile` | Reverse proxy with automatic Let's Encrypt HTTPS; also imports the sites of other apps from `deploy/sites/` |
 | `deploy/.env.example` | Template for the server's `deploy/.env` (secrets live only on the server) |
 | `deploy/deploy.sh` | Rebuild, restart and wait for a healthy backend (run by CI) |
 | `deploy/backup.sh` | Consistent SQLite backup to `~/backups` |
@@ -190,6 +190,7 @@ There is no email sending yet: no address verification, no reset links.
   - replies are read aloud sentence by sentence while they stream, so the voice starts after ≈ 1 s instead of after the whole reply is synthesized.
 - **Speech engine:** production uses the full PyTorch model. To try the quantized one, add `TTS_ENGINE=onnx` to `deploy/.env` and run `docker compose up -d` (the first start downloads about 92 MB); remove the line and run it again to go back. It handles about 2.3× more speech on this server but uses about 0.5 GB less RAM, which moves the VM further below Oracle's 20% idle threshold, so switch the account to Pay As You Go first.
 - **Hosted speech (paid, off):** `TTS_ENGINE=deepinfra` with `DEEPINFRA_API_KEY` in `deploy/.env` moves synthesis to DeepInfra ($0.99 per million characters; a card or prepaid balance is required). Daily character limits cap it at about $0.50 a day by default, and speech falls back to the local model past them or on errors. Set a spending limit in DeepInfra too, and try a real key before relying on it.
+- **Other apps on this server:** Caddy also imports `deploy/sites/*.caddy` (git-ignored, mounted at `/etc/caddy/sites`). Another app's deployment writes its own site file there, reloads Caddy and puts its container on the network `language-tutor_default`, so Caddy reaches it by its service name (which must not be `backend`). The Travel Planner API does this (`deploy/` in the Travel-Agent-Planner repo). While such a container runs, `docker compose down` here cannot remove that network; use `docker compose up -d` / `restart` instead.
 - **Branch protection:** the workflows are path-filtered, so do not make their checks *required* in branch protection (a PR that touches only the frontend would wait forever for the backend check).
 - **GitHub Actions minutes:** the private repo gets 2000 free minutes a month; one run takes a few minutes.
 - **SQLite** is fine for a single backend process. Moving to Postgres means swapping in `PostgresSaver` / `PostgresStore` and adding a Postgres service to `compose.yaml`.

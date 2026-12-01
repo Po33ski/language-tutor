@@ -3,3 +3,7 @@
 {$API_DOMAIN} {
 	reverse_proxy backend:8000
 }
+
+# Sites of other apps on this server, one file each in deploy/sites/ (mounted at /etc/caddy/sites), written by
+# their own deployment, e.g. travel-planner.caddy from the Travel-Agent-Planner repo. An empty folder is fine.
+import /etc/caddy/sites/*.caddy

@@ -35,6 +35,7 @@ services:
       API_DOMAIN: ${API_DOMAIN:?Set API_DOMAIN in deploy/.env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./sites:/etc/caddy/sites:ro # sites of other apps on this server (Caddyfile: import)
       - caddy-data:/data # TLS certificates
       - caddy-config:/config
 
