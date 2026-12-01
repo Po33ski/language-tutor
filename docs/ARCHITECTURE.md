@@ -173,6 +173,10 @@ The store's `user_id` is the account's `profile_id`, so the learning data did no
 
 Checkpointer and store use separate SQLite files so their writes never contend for the same lock. Moving to Postgres = swapping to `PostgresSaver` / `PostgresStore`.
 
+**Changing a profile** reads it and then writes all of it back, so `LearnerMemoryStore` allows one change at a time per profile (`save_preference`, `update_profile`, `delete_learner`). Without this, two `save_preference` calls in one tutor message lost one preference (LangGraph runs a message's tool calls in parallel), a profile edit during a lesson could be undone, and an edit at the moment the account was deleted brought the profile back. The locks are shared by every `LearnerMemoryStore` object, because the tool creates its own, and live in the process, like the per-lesson locks: with several backend processes they would have to move into the database. They do not help with a profile form that was opened before the tutor saved a preference: the form sends every preference it loaded, so saving it removes the new one.
+
+A saved preference is in the profile at once, but a lesson's prompt uses the copy made when the lesson started, so it applies from the next lesson that starts. Within the lesson, the tutor follows the learner's request because it is in the conversation.
+
 ## Lesson API
 
 | Endpoint | Purpose |
