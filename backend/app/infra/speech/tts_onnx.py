@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
+from app.infra.model_loading import MODEL_LOAD_LOCK
 from app.infra.speech.tts import KOKORO_REPO, to_wav
 
 logger = logging.getLogger(__name__)
@@ -51,25 +52,26 @@ class OnnxKokoroSynthesizer:
         with self._lock:
             if self._session is not None:
                 return
-            import onnxruntime
-            from huggingface_hub import hf_hub_download
-            from kokoro import KPipeline
+            with MODEL_LOAD_LOCK:
+                import onnxruntime
+                from huggingface_hub import hf_hub_download
+                from kokoro import KPipeline
 
-            logger.info("Loading quantized ONNX Kokoro (voice %s)", self._voice)
-            model_path = hf_hub_download(ONNX_REPO, ONNX_FILE, revision=ONNX_REVISION)
-            verify_sha256(Path(model_path), ONNX_SHA256)
-            with open(hf_hub_download(KOKORO_REPO, "config.json")) as file:
-                self._vocab = json.load(file)["vocab"]
-            # model=False: the pipeline only turns text into phonemes.
-            self._g2p = KPipeline(lang_code=self._lang_code, repo_id=KOKORO_REPO, model=False)
-            self._voice_pack = self._g2p.load_voice(self._voice).numpy()
-            options = onnxruntime.SessionOptions()
-            options.inter_op_num_threads = 1
-            options.execution_mode = onnxruntime.ExecutionMode.ORT_SEQUENTIAL
-            # Set last, so a failed load is retried by the next request.
-            self._session = onnxruntime.InferenceSession(
-                model_path, options, providers=["CPUExecutionProvider"]
-            )
+                logger.info("Loading quantized ONNX Kokoro (voice %s)", self._voice)
+                model_path = hf_hub_download(ONNX_REPO, ONNX_FILE, revision=ONNX_REVISION)
+                verify_sha256(Path(model_path), ONNX_SHA256)
+                with open(hf_hub_download(KOKORO_REPO, "config.json")) as file:
+                    self._vocab = json.load(file)["vocab"]
+                # model=False: the pipeline only turns text into phonemes.
+                self._g2p = KPipeline(lang_code=self._lang_code, repo_id=KOKORO_REPO, model=False)
+                self._voice_pack = self._g2p.load_voice(self._voice).numpy()
+                options = onnxruntime.SessionOptions()
+                options.inter_op_num_threads = 1
+                options.execution_mode = onnxruntime.ExecutionMode.ORT_SEQUENTIAL
+                # Set last, so a failed load is retried by the next request.
+                self._session = onnxruntime.InferenceSession(
+                    model_path, options, providers=["CPUExecutionProvider"]
+                )
 
     def _infer(self, phonemes: str) -> np.ndarray:
         # 0 pads both ends. The voice has one style vector per phoneme count.

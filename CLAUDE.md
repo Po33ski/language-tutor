@@ -94,6 +94,7 @@ Three layers, with dependencies pointing inward: `api` → `domain` ← `infra`.
 | `infra/agent/transcript.py` | `thread_config(lesson_id)` and `to_chat_messages`, which hides the kickoff and tool messages and merges consecutive assistant texts |
 | `infra/agent/summarizer.py` | `LlmSummarizer`, which produces a structured `LessonSummary` and a progress text of at most 120 words |
 | `infra/moderation/classifier.py` | `LocalModerator` (Hugging Face classifier, loaded in the background at startup; fails open) |
+| `infra/model_loading.py` | `MODEL_LOAD_LOCK`: models that import `transformers` load one at a time |
 | `infra/persistence/` | `connections.py` (`open_persistence`: checkpointer + store), `learner_memory.py` (`LearnerMemoryStore`: profiles, lessons, progress), `users.py` (`UserStore`: aiosqlite on `data/users.db`, users / sessions / daily_usage, schema via `PRAGMA user_version`) |
 | `infra/security/passwords.py` | `Argon2Hasher` (Argon2id via pwdlib), `HibpBreachChecker` |
 | `infra/speech/` | `stt.py` (`WhisperTranscriber`, local), `groq_stt.py` (`GroqTranscriber`, hosted), `tts.py` (`KokoroSynthesizer`, full PyTorch model), `tts_onnx.py` (`OnnxKokoroSynthesizer`, quantized, opt-in), `deepinfra_tts.py` (`DeepInfraSynthesizer`, hosted and paid, opt-in), `service.py` (`DefaultSpeechService`: Groq or local STT with local fallback, plus Kokoro behind a single-thread FIFO queue), `cuda.py` (CUDA 12 preload) |
@@ -139,6 +140,7 @@ Three layers, with dependencies pointing inward: `api` → `domain` ← `infra`.
 - **espeak-ng path limit:** Kokoro's espeak-ng fails when its data path (inside the venv) is longer than ~160 characters. Keep venvs at short paths (the image uses `/app/.venv`).
 - **ONNX Kokoro:** the full PyTorch model stays the default until the developer decides otherwise. `tts_onnx.py` pins the community model's revision and SHA-256. Use only `model_quantized.onnx`: `model_q8f16.onnx` produces broken audio.
 - **Paid hosted speech:** the local model stays the default. `SpeechService.synthesize` may call DeepInfra only with `allow_hosted=True`, set by the endpoint after `HostedSpeechBudget` accepts the characters. Never call it from warm-up or without that budget: one account could otherwise send 30 × 4000 characters a minute. DeepInfra is not free, and a successful call has not been tested with a real key yet.
+- **Model loading:** moderation and Kokoro (PyTorch and ONNX) load their models under `MODEL_LOAD_LOCK` (`infra/model_loading.py`), so their `transformers` imports never run at the same moment. Once, at a production startup, Kokoro failed with `cannot import name 'AlbertModel' from 'transformers'` while both warmed up in parallel threads (likely cause; not reproduced locally). A new model that imports `transformers` should take the same lock.
 - **Pinned dependencies:**
   - `av` is pinned `>=14,<16`, because version 16+ breaks faster-whisper 1.2.
   - `en-core-web-sm` is a URL dependency in `pyproject.toml`, because otherwise misaki pip-installs it at runtime.

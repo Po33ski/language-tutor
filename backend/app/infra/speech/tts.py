@@ -7,6 +7,8 @@ import threading
 import numpy as np
 import soundfile as sf
 
+from app.infra.model_loading import MODEL_LOAD_LOCK
+
 logger = logging.getLogger(__name__)
 
 SAMPLE_RATE = 24_000
@@ -35,10 +37,11 @@ class KokoroSynthesizer:
         with self._lock:
             if self._pipeline is not None:
                 return
-            from kokoro import KPipeline
+            with MODEL_LOAD_LOCK:
+                from kokoro import KPipeline
 
-            logger.info("Loading Kokoro (voice %s)", self._voice)
-            self._pipeline = KPipeline(lang_code=self._lang_code, repo_id=KOKORO_REPO)
+                logger.info("Loading Kokoro (voice %s)", self._voice)
+                self._pipeline = KPipeline(lang_code=self._lang_code, repo_id=KOKORO_REPO)
 
     def synthesize(self, text: str) -> bytes:
         """Return the speech as a 16-bit mono WAV file."""

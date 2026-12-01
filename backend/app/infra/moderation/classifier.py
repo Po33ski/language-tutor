@@ -9,6 +9,7 @@ import logging
 import threading
 
 from app.domain.moderation.policy import ALLOWED, ModerationVerdict, decide, strip_quoted
+from app.infra.model_loading import MODEL_LOAD_LOCK
 
 logger = logging.getLogger(__name__)
 
@@ -27,16 +28,17 @@ class LocalModerator:
     def _load(self):
         with self._lock:
             if self._pipeline is None:
-                # Imported here, so tests and the app's startup do not pay for it.
-                from transformers import pipeline
+                with MODEL_LOAD_LOCK:
+                    # Imported here, so tests and the app's startup do not pay for it.
+                    from transformers import pipeline
 
-                self._pipeline = pipeline(
-                    "text-classification",
-                    model=self._model_name,
-                    top_k=None,  # every label, not just the top one
-                    function_to_apply="sigmoid",  # labels are independent (multi-label)
-                    device="cpu",
-                )
+                    self._pipeline = pipeline(
+                        "text-classification",
+                        model=self._model_name,
+                        top_k=None,  # every label, not just the top one
+                        function_to_apply="sigmoid",  # labels are independent (multi-label)
+                        device="cpu",
+                    )
             return self._pipeline
 
     def _scores(self, text: str) -> dict[str, float]:
