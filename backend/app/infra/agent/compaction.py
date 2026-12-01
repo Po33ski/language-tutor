@@ -58,7 +58,8 @@ Transcript of this part:
 
 
 def approximate_tokens(message: AnyMessage) -> int:
-    """About 4 characters per token. Thinking blocks are ignored: they are not resent."""
+    """About 4 characters per token, without thinking blocks. They are resent too, but the
+    last call's real size (see `estimated_input_tokens`) covers all except the newest."""
     calls = getattr(message, "tool_calls", None)
     characters = len(message.text) + (len(json.dumps(calls, default=str)) if calls else 0)
     return characters // 4 + 4

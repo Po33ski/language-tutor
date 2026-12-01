@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -6,6 +7,8 @@ from langchain.agents.middleware import (
     AgentMiddleware,
     ModelRequest,
     ModelResponse,
+    ToolCallRequest,
+    ToolErrorMiddleware,
     before_model,
     dynamic_prompt,
 )
@@ -21,7 +24,10 @@ from app.infra.agent.clock_notes import with_clock_notes
 from app.infra.agent.compaction import LessonCompaction
 from app.infra.agent.prompts import build_system_prompt
 from app.infra.agent.state import TutorState
+from app.infra.agent.tool_results import with_missing_tool_results
 from app.infra.agent.tools import TUTOR_TOOLS
+
+logger = logging.getLogger(__name__)
 
 
 @dynamic_prompt
@@ -47,6 +53,34 @@ class LessonClockNotes(AgentMiddleware):
         handler: Callable[[ModelRequest], Awaitable[ModelResponse]],
     ) -> ModelResponse:
         return await handler(request.override(messages=with_clock_notes(request.messages)))
+
+
+class MissingToolResults(AgentMiddleware):
+    """Gives the model a result for every interrupted tool call.
+
+    The API rejects a conversation without it (see `app/infra/agent/tool_results.py`).
+    """
+
+    def wrap_model_call(
+        self, request: ModelRequest, handler: Callable[[ModelRequest], ModelResponse]
+    ) -> ModelResponse:
+        return handler(request.override(messages=with_missing_tool_results(request.messages)))
+
+    async def awrap_model_call(
+        self,
+        request: ModelRequest,
+        handler: Callable[[ModelRequest], Awaitable[ModelResponse]],
+    ) -> ModelResponse:
+        return await handler(request.override(messages=with_missing_tool_results(request.messages)))
+
+
+def tool_failed(error: Exception, request: ToolCallRequest) -> str:
+    """A failing tool must not cost the learner a reply: the model gets an error result."""
+    logger.error("Tool %s failed", request.tool_call["name"], exc_info=error)
+    return (
+        "The app could not save this. Do not repeat the call now and do not tell the learner "
+        "that it was saved. Continue the lesson."
+    )
 
 
 @before_model(can_jump_to=["end"])
@@ -86,12 +120,20 @@ def build_tutor_agent(
     compaction: LessonCompaction | None = None,
 ):
     """The tutor: a tool-calling agent whose state is one lesson (thread_id = lesson id)."""
-    # Compaction comes before the clock notes, which are added to the messages it keeps.
+    # Compaction comes first: it counts messages by their position in the state, and the
+    # missing results and the clock notes are added to the messages it keeps.
     history = [compaction] if compaction is not None else []
     return create_agent(
         model,
         tools=TUTOR_TOOLS,
-        middleware=[tutor_prompt, *history, LessonClockNotes(), end_turn_if_already_replied],
+        middleware=[
+            tutor_prompt,
+            *history,
+            MissingToolResults(),
+            LessonClockNotes(),
+            end_turn_if_already_replied,
+            ToolErrorMiddleware(tool_failed),
+        ],
         state_schema=TutorState,
         checkpointer=checkpointer,
         store=store,

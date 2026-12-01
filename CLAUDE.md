@@ -83,12 +83,13 @@ Three layers, with dependencies pointing inward: `api` → `domain` ← `infra`.
 | `domain/learners/models.py` | `Profile`, `ProfileCreate`, `Progress`, `EnglishLevel`, `LessonMode`, lesson length limits |
 | `domain/accounts/` | `models.py` (`User`, errors), `passwords.py` (NIST policy), `service.py` (`AccountService`: register, verify credentials, change password, delete) |
 | `domain/moderation/policy.py` | `decide` (thresholds, insults blocked only when addressed), `strip_quoted`, `BLOCKED_MESSAGES`, `ModerationVerdict` |
-| `infra/agent/graph.py` | `build_model`, `build_tutor_agent` (`create_agent` + middleware `tutor_prompt`, `LessonCompaction`, `LessonClockNotes` and `end_turn_if_already_replied`) |
+| `infra/agent/graph.py` | `build_model`, `build_tutor_agent` (`create_agent` + middleware `tutor_prompt`, `LessonCompaction`, `MissingToolResults`, `LessonClockNotes`, `end_turn_if_already_replied` and `ToolErrorMiddleware(tool_failed)`) |
 | `infra/agent/tutor.py` | `LangGraphTutor` (the `Tutor` port): the initial lesson state, learner messages with clock notes, graph stream → domain events |
 | `infra/agent/state.py` | `TutorState(AgentState)`: `user_id`, `profile`, `topic`, `progress`, `previous_summaries`, `mode` (fixed for the lesson, so a prompt built from it stays byte-identical), plus append-only `mistakes` and `vocabulary` lists, and `earlier_summary` + `compacted_messages` for long lessons |
 | `infra/agent/prompts.py` | `TUTOR_SYSTEM_PROMPT`, `build_system_prompt(state)` (includes the fixed lesson length and the phase rules), and `KICKOFF_MESSAGE = "[START_LESSON]"` |
 | `infra/agent/compaction.py` | `LessonCompaction`: above `LESSON_COMPACT_TOKENS` the oldest turns reach the model as a rolling summary; the state keeps every message |
 | `infra/agent/clock_notes.py` | `CLOCK_NOTE_KEY`, `with_clock_notes` (used by the `LessonClockNotes` middleware) |
+| `infra/agent/tool_results.py` | `with_missing_tool_results` (used by the `MissingToolResults` middleware): an error result, in the model's view only, for every interrupted tool call |
 | `infra/agent/tools.py` | `record_mistake` and `add_vocabulary` return `Command(update=...)` with a `ToolMessage`. `save_preference` writes to the store. |
 | `infra/agent/transcript.py` | `thread_config(lesson_id)` and `to_chat_messages`, which hides the kickoff and tool messages and merges consecutive assistant texts |
 | `infra/agent/summarizer.py` | `LlmSummarizer`, which produces a structured `LessonSummary` and a progress text of at most 120 words |
@@ -126,6 +127,7 @@ Three layers, with dependencies pointing inward: `api` → `domain` ← `infra`.
 - **Thinking-block binding (Haiku 5.5):**
   - The system prompt must stay byte-identical for a whole lesson. That is why it is built from lesson state, never from live store reads.
   - `build_model` sets `thinking.block_binding.prefix_mismatch_behavior = "drop_block"` and passes the beta header `thinking-binding-controls-2026-08-01`. Without them, any change to the prompt or tools breaks lessons that are already in progress with a 400 error.
+- **Interrupted tool calls:** the API rejects a conversation in which a `tool_use` has no `tool_result` in the next message, so one interrupted call would break the lesson for good. `MissingToolResults` adds the missing results in the model's view; keep it after `LessonCompaction` (which counts messages by their position in the state). `ToolErrorMiddleware(tool_failed)` turns an exception in a tool into an error result, so the learner still gets a reply; the details go to the log, never to the model. Tests: `tests/test_tool_results.py`.
 - **Lesson clock:** never put the ticking time in the system prompt (it must stay byte-identical). The time goes into each learner message's `additional_kwargs["lesson_clock"]`, rendered for the model by `LessonClockNotes`; keep the rendering deterministic so earlier turns never change.
 - **Structured output:** use `with_structured_output(..., method="json_schema")`. The default method forces tool use, and the API rejects forced tool use when thinking is on.
 - **Duplicate or empty replies:** Haiku sometimes writes its reply alongside the tool calls and then again after the tool results. The `end_turn_if_already_replied` middleware jumps to the end in that case. Keep it, and keep its test.
