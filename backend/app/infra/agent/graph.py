@@ -29,6 +29,13 @@ from app.infra.agent.tools import TUTOR_TOOLS
 
 logger = logging.getLogger(__name__)
 
+# Graph steps one turn may take, so a tutor that keeps calling tools cannot run up costs.
+# With compaction, a model call with tools takes 4 steps (two `before_model` middlewares,
+# the model and the tools), so this allows 4 model calls; a normal turn needs 1 or 2. Keep
+# it a multiple of 4, so the turn stops after the tools ran. At 15, for example, it would
+# stop right after the model and report an error even when the reply was complete.
+TURN_STEP_LIMIT = 16
+
 
 @dynamic_prompt
 def tutor_prompt(request: ModelRequest) -> str:
@@ -138,4 +145,4 @@ def build_tutor_agent(
         checkpointer=checkpointer,
         store=store,
         name="tutor",
-    )
+    ).with_config({"recursion_limit": TURN_STEP_LIMIT})
