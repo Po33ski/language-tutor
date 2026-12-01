@@ -1,7 +1,9 @@
 """Long-term memory: profiles, lessons and progress, kept in the LangGraph store."""
 
+import asyncio
 from datetime import UTC, datetime
 from uuid import uuid4
+from weakref import WeakValueDictionary
 
 from langgraph.store.base import BaseStore
 
@@ -16,6 +18,18 @@ SEARCH_LIMIT = 1000
 
 def _now() -> datetime:
     return datetime.now(UTC)
+
+
+# One lock per profile, shared by every `LearnerMemoryStore` in the process (the tutor's
+# tools create their own). A lock that nobody holds or waits for disappears by itself.
+_profile_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+
+
+def _profile_lock(user_id: str) -> asyncio.Lock:
+    """Held while a profile is changed, because a change reads the profile and then writes
+    all of it back. The tutor's tools run in parallel, and the learner may edit the profile
+    or delete the account meanwhile: the later write would undo the other change."""
+    return _profile_locks.setdefault(user_id, asyncio.Lock())
 
 
 def _progress_ns(user_id: str) -> tuple[str, ...]:
@@ -45,19 +59,21 @@ class LearnerMemoryStore:
 
     async def update_profile(self, user_id: str, data: ProfileCreate) -> Profile | None:
         """Replace the editable fields; the id and creation date stay. None if no profile."""
-        profile = await self.get_profile(user_id)
-        if profile is None:
-            return None
-        updated = profile.model_copy(update=data.model_dump())
-        await self._store.aput(PROFILES_NS, user_id, updated.model_dump(mode="json"))
-        return updated
+        async with _profile_lock(user_id):
+            profile = await self.get_profile(user_id)
+            if profile is None:
+                return None
+            updated = profile.model_copy(update=data.model_dump())
+            await self._store.aput(PROFILES_NS, user_id, updated.model_dump(mode="json"))
+            return updated
 
     async def save_preference(self, user_id: str, key: str, value: str) -> None:
-        profile = await self.get_profile(user_id)
-        if profile is None:
-            return
-        profile.preferences[key] = value
-        await self._store.aput(PROFILES_NS, user_id, profile.model_dump(mode="json"))
+        async with _profile_lock(user_id):
+            profile = await self.get_profile(user_id)
+            if profile is None:
+                return
+            profile.preferences[key] = value
+            await self._store.aput(PROFILES_NS, user_id, profile.model_dump(mode="json"))
 
     # --- Lessons ------------------------------------------------------------------
 
@@ -128,5 +144,6 @@ class LearnerMemoryStore:
 
     async def delete_learner(self, user_id: str) -> None:
         """Delete the progress text and the profile; lessons are deleted one by one."""
-        await self._store.adelete(_progress_ns(user_id), "progress")
-        await self._store.adelete(PROFILES_NS, user_id)
+        async with _profile_lock(user_id):
+            await self._store.adelete(_progress_ns(user_id), "progress")
+            await self._store.adelete(PROFILES_NS, user_id)
