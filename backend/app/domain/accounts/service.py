@@ -1,12 +1,12 @@
 """Account use cases: registering, verifying credentials, changing the password, deleting."""
 
-from app.domain.accounts.models import (
+from app.domain.accounts.errors import (
     ConfirmationMismatchError,
-    User,
+    PasswordPolicyError,
     WrongPasswordError,
-    normalize_email,
 )
-from app.domain.accounts.passwords import PasswordPolicyError, check_policy, normalize
+from app.domain.accounts.models import User, normalize_email
+from app.domain.accounts.passwords import check_policy, normalize
 from app.domain.lessons.service import LessonService
 from app.domain.ports import AccountStore, BreachChecker, PasswordHasher
 

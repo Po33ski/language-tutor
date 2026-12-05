@@ -12,16 +12,16 @@ from app.domain.learners.models import (
     ProfileCreate,
     Progress,
 )
+from app.domain.lessons.events import TutorEvent
 from app.domain.lessons.models import (
     Lesson,
     LessonContext,
     LessonConversation,
     LessonSummary,
     Mistake,
-    TutorEvent,
     VocabularyItem,
 )
-from app.domain.moderation.policy import ModerationVerdict
+from app.domain.moderation.models import ModerationVerdict
 
 
 class LearnerMemory(Protocol):

@@ -13,15 +13,14 @@ from pydantic import BaseModel, EmailStr, Field
 from app.api.deps import AccountsDep, MemoryDep, UsersDep
 from app.api.security import CurrentSessionDep, CurrentUserDep, RateLimiter, client_ip
 from app.config import Settings
-from app.domain.accounts.models import (
+from app.domain.accounts.errors import (
     ConfirmationMismatchError,
     EmailTakenError,
-    User,
+    PasswordPolicyError,
     WrongPasswordError,
-    normalize_email,
 )
-from app.domain.accounts.passwords import PasswordPolicyError
-from app.domain.lessons.models import LessonBusyError
+from app.domain.accounts.models import User, normalize_email
+from app.domain.lessons.errors import LessonBusyError
 from app.domain.ports import LearnerMemory
 
 router = APIRouter(prefix="/auth", tags=["auth"])

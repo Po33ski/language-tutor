@@ -1,12 +1,9 @@
 import logging
-from collections.abc import Awaitable, Callable
 from typing import Any
 
 from langchain.agents import AgentState, create_agent
 from langchain.agents.middleware import (
-    AgentMiddleware,
     ModelRequest,
-    ModelResponse,
     ToolCallRequest,
     ToolErrorMiddleware,
     before_model,
@@ -20,11 +17,11 @@ from langgraph.runtime import Runtime
 from langgraph.store.base import BaseStore
 
 from app.config import Settings
-from app.infra.agent.clock_notes import with_clock_notes
+from app.infra.agent.clock_notes import LessonClockNotes
 from app.infra.agent.compaction import LessonCompaction
 from app.infra.agent.prompts import build_system_prompt
 from app.infra.agent.state import TutorState
-from app.infra.agent.tool_results import with_missing_tool_results
+from app.infra.agent.tool_results import MissingToolResults
 from app.infra.agent.tools import TUTOR_TOOLS
 
 logger = logging.getLogger(__name__)
@@ -40,45 +37,6 @@ TURN_STEP_LIMIT = 16
 @dynamic_prompt
 def tutor_prompt(request: ModelRequest) -> str:
     return build_system_prompt(request.state)
-
-
-class LessonClockNotes(AgentMiddleware):
-    """Shows the model the lesson clock note stored with each learner message.
-
-    The note stays in the message metadata, so the conversation the learner sees and the
-    summarizer's transcript stay clean (see `app/infra/agent/clock_notes.py`).
-    """
-
-    def wrap_model_call(
-        self, request: ModelRequest, handler: Callable[[ModelRequest], ModelResponse]
-    ) -> ModelResponse:
-        return handler(request.override(messages=with_clock_notes(request.messages)))
-
-    async def awrap_model_call(
-        self,
-        request: ModelRequest,
-        handler: Callable[[ModelRequest], Awaitable[ModelResponse]],
-    ) -> ModelResponse:
-        return await handler(request.override(messages=with_clock_notes(request.messages)))
-
-
-class MissingToolResults(AgentMiddleware):
-    """Gives the model a result for every interrupted tool call.
-
-    The API rejects a conversation without it (see `app/infra/agent/tool_results.py`).
-    """
-
-    def wrap_model_call(
-        self, request: ModelRequest, handler: Callable[[ModelRequest], ModelResponse]
-    ) -> ModelResponse:
-        return handler(request.override(messages=with_missing_tool_results(request.messages)))
-
-    async def awrap_model_call(
-        self,
-        request: ModelRequest,
-        handler: Callable[[ModelRequest], Awaitable[ModelResponse]],
-    ) -> ModelResponse:
-        return await handler(request.override(messages=with_missing_tool_results(request.messages)))
 
 
 def tool_failed(error: Exception, request: ToolCallRequest) -> str:

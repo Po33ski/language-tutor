@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "@/lib/api/client";
 import { splitSentences } from "@/lib/sentences";
+import { markTutorAudioLocked, tutorAudio, unlockTutorAudio } from "@/lib/tutor-audio";
 
 /** A reply read aloud while it is still being written, one sentence at a time. */
 export interface SpeechStream {
@@ -17,15 +18,20 @@ export interface SpeechStream {
  * Plays text with the tutor's voice, sentence by sentence: the first sentence starts
  * playing as soon as it is synthesized, while the next ones are synthesized behind it.
  * Only one text plays at a time; starting another or calling `stop` cancels it.
+ *
+ * The browser may refuse to play without a tap (iOS Safari does when a lesson is opened
+ * again without one; see `lib/tutor-audio.ts`). Then the part of the text that was not
+ * heard is kept as `unheard`, and `playUnheard`, called from a tap, plays it.
  */
 export function useSpeaker() {
   const [speakingText, setSpeakingText] = useState<string | null>(null);
   // True from the first clip of a text until that text has finished or was stopped,
   // including the short gaps while the next sentence is synthesized.
   const [playing, setPlaying] = useState(false);
-  // One audio element for every clip: once the browser allowed it to play, it keeps
-  // playing later clips without a new user gesture (matters on iOS).
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+  // What the browser refused to play because it wants a tap first.
+  const [unheard, setUnheard] = useState<string | null>(null);
+  // The clip this hook put on the shared audio element. Only that clip is ever paused
+  // here, so a hidden lesson page never stops the voice of the one on screen.
   const urlRef = useRef<string | null>(null);
   // Ends the wait for the clip that is playing now (used by `stop`).
   const endClipRef = useRef<(() => void) | null>(null);
@@ -33,8 +39,12 @@ export function useSpeaker() {
   const generationRef = useRef(0);
 
   const releaseClip = useCallback(() => {
-    audioRef.current?.pause();
-    if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+    const url = urlRef.current;
+    if (url) {
+      const audio = tutorAudio();
+      if (audio.src === url) audio.pause();
+      URL.revokeObjectURL(url);
+    }
     urlRef.current = null;
     endClipRef.current?.();
     endClipRef.current = null;
@@ -45,14 +55,14 @@ export function useSpeaker() {
     releaseClip();
     setSpeakingText(null);
     setPlaying(false);
+    setUnheard(null);
   }, [releaseClip]);
 
   /** Resolves when the clip ends or is stopped; rejects if the browser blocks playback. */
   const playClip = useCallback(
     async (blob: Blob) => {
       releaseClip();
-      audioRef.current ??= new Audio();
-      const audio = audioRef.current;
+      const audio = tutorAudio();
       const url = URL.createObjectURL(blob);
       urlRef.current = url;
       const ended = new Promise<void>((resolve) => {
@@ -76,22 +86,42 @@ export function useSpeaker() {
     // earliest sentence first; playback follows in the same order.
     let synthesis: Promise<unknown> = Promise.resolve();
     let playback: Promise<void> = Promise.resolve();
+    // Every sentence of this text, and the first one the browser refused to play.
+    const sentences: string[] = [];
+    let refusedAt: number | null = null;
+    const keepUnheard = () => {
+      if (refusedAt !== null) setUnheard(sentences.slice(refusedAt).join(" "));
+    };
 
     return {
       push(sentence) {
         if (!isCurrent() || !sentence.trim()) return;
+        const index = sentences.push(sentence) - 1;
+        // Playback was refused: what comes next waits for the tap, unsynthesized.
+        if (refusedAt !== null) {
+          keepUnheard();
+          return;
+        }
         const clip = synthesis
-          .then(() => (isCurrent() ? api.synthesizeSpeech(sentence) : null))
+          .then(() => (isCurrent() && refusedAt === null ? api.synthesizeSpeech(sentence) : null))
           .catch(() => null); // a failed sentence is skipped
         synthesis = clip;
         playback = playback.then(async () => {
           const blob = await clip;
-          if (!blob || !isCurrent()) return;
+          if (!blob || !isCurrent() || refusedAt !== null) return;
           try {
             await playClip(blob);
-          } catch {
-            // Autoplay blocked (or the clip was cancelled): drop the rest of this text.
-            if (isCurrent()) stop();
+          } catch (error) {
+            if (!isCurrent()) return; // stopped while starting
+            releaseClip();
+            if (error instanceof DOMException && error.name === "NotAllowedError") {
+              // The browser wants a tap first. Keep the rest of the text for that tap.
+              markTutorAudioLocked();
+              refusedAt = index;
+              setPlaying(false);
+              keepUnheard();
+            }
+            // Anything else (a clip that cannot be decoded) skips this sentence only.
           }
         });
       },
@@ -119,7 +149,14 @@ export function useSpeaker() {
     [startStream],
   );
 
+  /** Plays what the browser refused. Call it from a tap, which unlocks playback. */
+  const playUnheard = useCallback(() => {
+    if (unheard === null) return;
+    unlockTutorAudio();
+    speak(unheard);
+  }, [unheard, speak]);
+
   useEffect(() => stop, [stop]);
 
-  return { speak, startStream, stop, speakingText, playing };
+  return { speak, startStream, stop, speakingText, playing, unheard, playUnheard };
 }

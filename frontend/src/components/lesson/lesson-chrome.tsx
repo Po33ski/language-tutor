@@ -1,36 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
-import { ChevronLeftIcon, CloseIcon, NotesIcon } from "@/components/icons";
+import { ChevronLeftIcon, CloseIcon, NotesIcon, SpeakerIcon } from "@/components/icons";
 import { FeedbackPanel } from "@/components/lesson/feedback-panel";
 import { LessonTimer } from "@/components/lesson/lesson-timer";
 import { buttonPrimary, buttonSecondary, iconButton } from "@/components/ui";
 import type { LessonSession } from "@/hooks/use-lesson";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
+import type { NotesSheet } from "@/hooks/use-notes-sheet";
 
 // The parts both lesson views share: the header, the notes sheet, the end dialog and the
 // notes shown when a lesson is over.
-
-/** Which notes (corrections + words) the learner has seen in the notes sheet. */
-export function useNotesSheet(session: LessonSession) {
-  const [open, setOpen] = useState(false);
-  const [seen, setSeen] = useState(0);
-  const count = session.mistakes.length + session.vocabulary.length;
-  const close = useCallback(() => setOpen(false), []);
-  return {
-    open,
-    count,
-    // Notes from before this page load are not news.
-    unseen: count > Math.max(seen, session.loadedNotes),
-    show: () => {
-      setSeen(count);
-      setOpen(true);
-    },
-    close,
-  };
-}
 
 export function LessonHeader({
   session,
@@ -39,7 +21,7 @@ export function LessonHeader({
   children,
 }: {
   session: LessonSession;
-  notes: ReturnType<typeof useNotesSheet>;
+  notes: NotesSheet;
   /** Opens the end dialog. */
   onEnd: () => void;
   /** Extra buttons before the notes button. */
@@ -122,7 +104,7 @@ export function LessonNotes({
   notes,
 }: {
   session: LessonSession;
-  notes: ReturnType<typeof useNotesSheet>;
+  notes: NotesSheet;
 }) {
   return (
     <>
@@ -133,6 +115,28 @@ export function LessonNotes({
         <FeedbackPanel mistakes={session.mistakes} vocabulary={session.vocabulary} />
       </NotesSheet>
     </>
+  );
+}
+
+/**
+ * Shown when the browser refused to play the tutor's voice because it wants a tap first
+ * (iOS Safari, in a lesson opened again without one). The tap plays what was missed.
+ */
+export function UnheardNotice({ onPlay }: { onPlay: () => void }) {
+  return (
+    <div className="flex flex-col gap-3 rounded-2xl bg-surface px-4 py-3 sm:flex-row sm:items-center">
+      <p className="flex-1 text-left text-[15px]" role="status">
+        Your browser needs a tap before it plays the tutor&apos;s voice.
+      </p>
+      <button
+        type="button"
+        className={`${buttonPrimary} min-h-10 shrink-0 px-4 text-sm`}
+        onClick={onPlay}
+      >
+        <SpeakerIcon className="size-4" />
+        Hear the tutor
+      </button>
+    </div>
   );
 }
 

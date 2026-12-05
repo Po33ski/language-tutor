@@ -22,7 +22,7 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemM
 from langgraph.runtime import Runtime
 
 from app.config import Settings
-from app.domain.lessons.service import format_transcript
+from app.domain.lessons.transcript import format_transcript
 from app.infra.agent.transcript import to_chat_messages
 
 logger = logging.getLogger(__name__)

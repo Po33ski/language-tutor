@@ -8,25 +8,17 @@ from contextlib import AsyncExitStack
 from datetime import UTC, datetime, timedelta
 
 from app.domain.lessons.clock import ClockPhase, LessonClock
-from app.domain.lessons.models import (
-    ChatMessage,
+from app.domain.lessons.errors import (
     EmptyMessageError,
-    Lesson,
     LessonBusyError,
-    LessonContext,
-    LessonConversation,
     LessonEndedError,
     LessonNotFoundError,
-    LessonStatus,
     LessonSummaryError,
-    LessonTimeUp,
-    LessonView,
     ProfileRequiredError,
-    TurnDone,
-    TurnEvent,
-    TurnFailed,
-    TurnRequest,
 )
+from app.domain.lessons.events import LessonTimeUp, TurnDone, TurnEvent, TurnFailed
+from app.domain.lessons.models import Lesson, LessonContext, LessonStatus, LessonView, TurnRequest
+from app.domain.lessons.transcript import lesson_transcript
 from app.domain.ports import LearnerMemory, Moderator, Summarizer, Tutor
 
 logger = logging.getLogger(__name__)
@@ -40,23 +32,6 @@ def _clock(lesson: Lesson) -> LessonClock | None:
     if lesson.duration_minutes is None:
         return None
     return LessonClock.at(lesson.created_at, lesson.duration_minutes, _now())
-
-
-def format_transcript(messages: Sequence[ChatMessage]) -> str:
-    speakers = {"user": "Learner", "assistant": "Tutor"}
-    return "\n\n".join(f"{speakers[m.role]}: {m.content}" for m in messages)
-
-
-def _lesson_transcript(conversation: LessonConversation) -> str:
-    """For the end-of-lesson summary. In a long lesson the oldest turns come as their
-    summary, so this call stays affordable too."""
-    recent = format_transcript(conversation.recent_messages)
-    if not conversation.earlier_summary:
-        return recent
-    return (
-        f"Summary of the earlier part of the lesson:\n{conversation.earlier_summary}\n\n"
-        f"Transcript of the rest:\n{recent}"
-    )
 
 
 class LessonService:
@@ -222,7 +197,7 @@ class LessonService:
         lesson.summary = await self._summarizer.summarize(
             profile=profile,
             topic=lesson.topic,
-            transcript=_lesson_transcript(conversation),
+            transcript=lesson_transcript(conversation),
             mistakes=conversation.mistakes,
             vocabulary=conversation.vocabulary,
         )

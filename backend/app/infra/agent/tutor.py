@@ -6,14 +6,8 @@ from datetime import datetime
 from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.graph.state import CompiledStateGraph
 
-from app.domain.lessons.models import (
-    LessonContext,
-    LessonConversation,
-    MistakeRecorded,
-    TutorEvent,
-    TutorToken,
-    VocabularyAdded,
-)
+from app.domain.lessons.events import MistakeRecorded, TutorEvent, TutorToken, VocabularyAdded
+from app.domain.lessons.models import LessonContext, LessonConversation
 from app.infra.agent.clock_notes import CLOCK_NOTE_KEY
 from app.infra.agent.prompts import KICKOFF_MESSAGE
 from app.infra.agent.transcript import KICKOFF_ID_PREFIX, thread_config, to_chat_messages

@@ -9,13 +9,15 @@ import {
   LessonHeader,
   LessonNotes,
   TimeUpNotice,
-  useNotesSheet,
+  UnheardNotice,
 } from "@/components/lesson/lesson-chrome";
 import { LessonSummaryCard } from "@/components/lesson/lesson-summary-card";
 import { MessageComposer } from "@/components/lesson/message-composer";
 import { MessageList } from "@/components/lesson/message-list";
 import { errorText, iconButton } from "@/components/ui";
 import type { LessonSession } from "@/hooks/use-lesson";
+import { useNotesSheet } from "@/hooks/use-notes-sheet";
+import { unlockTutorAudio } from "@/lib/tutor-audio";
 import { setVoiceEnabled, useVoiceEnabled } from "@/lib/voice-settings";
 
 /**
@@ -34,7 +36,12 @@ export function ClassicLessonView({ session }: { session: LessonSession }) {
   }
 
   return (
-    <main className="flex h-dvh flex-col">
+    // Every tap or key press in the lesson lets the tutor's voice play (iOS Safari).
+    <main
+      className="flex h-dvh flex-col"
+      onClickCapture={unlockTutorAudio}
+      onKeyDownCapture={unlockTutorAudio}
+    >
       <LessonHeader session={session} notes={notes} onEnd={() => setConfirmingEnd(true)}>
         <button
           type="button"
@@ -71,6 +78,11 @@ export function ClassicLessonView({ session }: { session: LessonSession }) {
             <p className={`${errorText} mx-auto w-full max-w-2xl px-4 pb-2 sm:px-6`} role="alert">
               {error}
             </p>
+          ) : null}
+          {speaker.unheard !== null ? (
+            <div className="mx-auto w-full max-w-2xl px-3 pb-2 sm:px-6">
+              <UnheardNotice onPlay={speaker.playUnheard} />
+            </div>
           ) : null}
           {isActive && timeUp && draft === null && !ending ? (
             <div className="mx-auto w-full max-w-2xl px-3 pb-2 sm:px-6">

@@ -9,7 +9,8 @@ from pydantic import Field
 
 from app.config import Settings
 from app.domain.lessons.models import LessonSummary
-from app.domain.moderation.policy import ALLOWED, ModerationCategory, ModerationVerdict
+from app.domain.moderation.models import ModerationCategory, ModerationVerdict
+from app.domain.moderation.policy import ALLOWED
 from app.main import create_app
 
 

@@ -18,12 +18,8 @@ from uuid import uuid4
 
 import aiosqlite
 
-from app.domain.accounts.models import (
-    EmailTakenError,
-    ProfileTakenError,
-    User,
-    UserCredentials,
-)
+from app.domain.accounts.errors import EmailTakenError, ProfileTakenError
+from app.domain.accounts.models import User, UserCredentials
 
 SCHEMA_VERSION = 1
 
@@ -130,11 +126,6 @@ class UserStore:
             row = await cursor.fetchone()
         return UserCredentials(_user(row), row["password_hash"]) if row else None
 
-    async def get_user(self, user_id: str) -> User | None:
-        async with self._db.execute("SELECT * FROM users WHERE id = ?", (user_id,)) as cursor:
-            row = await cursor.fetchone()
-        return _user(row) if row else None
-
     async def list_users(self) -> list[User]:
         async with self._db.execute("SELECT * FROM users ORDER BY created_at") as cursor:
             return [_user(row) for row in await cursor.fetchall()]
@@ -235,11 +226,6 @@ class UserStore:
     async def delete_session(self, token_hash: str) -> None:
         await self._db.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
         await self._db.commit()
-
-    async def delete_user_sessions(self, user_id: str) -> int:
-        cursor = await self._db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
-        await self._db.commit()
-        return cursor.rowcount
 
     # --- Usage limits ------------------------------------------------------------
 

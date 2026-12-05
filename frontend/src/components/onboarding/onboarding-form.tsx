@@ -8,7 +8,8 @@ import { useAccount } from "@/components/auth/auth-gate";
 import { ProfileForm } from "@/components/profile/profile-form";
 import { buttonSecondary, panel } from "@/components/ui";
 import { useResetWhenHidden } from "@/hooks/use-reset-when-hidden";
-import { api, type ProfileCreate } from "@/lib/api/client";
+import { api } from "@/lib/api/client";
+import type { ProfileCreate } from "@/lib/api/types";
 
 export function OnboardingForm() {
   const router = useRouter();

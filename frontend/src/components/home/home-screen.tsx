@@ -21,7 +21,9 @@ import {
 } from "@/components/ui";
 import { useAccount } from "@/components/auth/auth-gate";
 import { useResetWhenHidden } from "@/hooks/use-reset-when-hidden";
-import { api, type Lesson, type Profile, type Progress } from "@/lib/api/client";
+import { api } from "@/lib/api/client";
+import type { Lesson, Profile, Progress } from "@/lib/api/types";
+import { unlockTutorAudio } from "@/lib/tutor-audio";
 
 export function HomeScreen() {
   const { account } = useAccount();
@@ -115,6 +117,8 @@ function ProfileHome({ profile }: { profile: Profile }) {
 
   async function startLesson(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // Still inside the tap: lets the tutor's voice play later (iOS Safari).
+    unlockTutorAudio();
     setStarting(true);
     setError(null);
     try {
@@ -205,6 +209,9 @@ function LessonRow({ lesson }: { lesson: Lesson }) {
   return (
     <Link
       href={`/lesson/${lesson.id}`}
+      // In a lesson opened again the tutor does not speak first, so no tap comes right
+      // before its next reply: this one has to let the voice play (iOS Safari).
+      onClick={unlockTutorAudio}
       className="-mx-2 flex items-center gap-4 rounded-xl px-2 py-4 transition-colors hover:bg-surface"
     >
       <span

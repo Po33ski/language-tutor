@@ -7,7 +7,8 @@ import { useAccount } from "@/components/auth/auth-gate";
 import { ProfileForm } from "@/components/profile/profile-form";
 import { buttonPrimary, errorText, hint } from "@/components/ui";
 import { useResetWhenHidden } from "@/hooks/use-reset-when-hidden";
-import { api, type Profile, type ProfileCreate } from "@/lib/api/client";
+import { api } from "@/lib/api/client";
+import type { Profile, ProfileCreate } from "@/lib/api/types";
 
 /** Loads the profile and lets the learner change their main preferences. */
 export function ProfileEditor() {

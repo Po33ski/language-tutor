@@ -8,7 +8,8 @@ import asyncio
 import logging
 import threading
 
-from app.domain.moderation.policy import ALLOWED, ModerationVerdict, decide, strip_quoted
+from app.domain.moderation.models import ModerationVerdict
+from app.domain.moderation.policy import ALLOWED, decide, strip_quoted
 from app.infra.model_loading import MODEL_LOAD_LOCK
 
 logger = logging.getLogger(__name__)

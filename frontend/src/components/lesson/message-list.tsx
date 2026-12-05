@@ -3,7 +3,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
 import { SpeakerIcon, StopIcon } from "@/components/icons";
-import type { ChatMessage } from "@/lib/api/client";
+import type { ChatMessage } from "@/lib/api/types";
 
 interface MessageListProps {
   messages: ChatMessage[];

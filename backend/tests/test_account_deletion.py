@@ -6,7 +6,8 @@ from datetime import timedelta
 import pytest
 from langchain_core.messages import AIMessage
 
-from app.domain.lessons.models import LessonStatus, TurnFailed
+from app.domain.lessons.events import TurnFailed
+from app.domain.lessons.models import LessonStatus
 from tests.conftest import STRONG_PASSWORD, sign_up
 from tests.test_lessons import _send, _start_lesson
 
