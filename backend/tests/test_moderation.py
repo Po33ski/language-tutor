@@ -1,12 +1,7 @@
 from langchain_core.messages import AIMessage
 
-from app.domain.moderation.policy import (
-    BLOCKED_MESSAGES,
-    ModerationCategory,
-    decide,
-    is_addressed,
-    strip_quoted,
-)
+from app.domain.moderation.models import ModerationCategory
+from app.domain.moderation.policy import BLOCKED_MESSAGES, decide, is_addressed, strip_quoted
 from tests.conftest import parse_sse
 
 

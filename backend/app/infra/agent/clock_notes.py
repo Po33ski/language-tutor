@@ -1,7 +1,8 @@
 """Shows the model the lesson clock note stored with each learner message."""
 
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 
+from langchain.agents.middleware import AgentMiddleware, ModelRequest, ModelResponse
 from langchain_core.messages import AnyMessage, HumanMessage
 
 # Key in a learner message's `additional_kwargs` that holds its clock note.
@@ -31,3 +32,23 @@ def with_clock_notes(messages: Sequence[AnyMessage]) -> list[AnyMessage]:
             )
         result.append(message)
     return result
+
+
+class LessonClockNotes(AgentMiddleware):
+    """Shows the model the lesson clock note stored with each learner message.
+
+    The note stays in the message metadata, so the conversation the learner sees and the
+    summarizer's transcript stay clean.
+    """
+
+    def wrap_model_call(
+        self, request: ModelRequest, handler: Callable[[ModelRequest], ModelResponse]
+    ) -> ModelResponse:
+        return handler(request.override(messages=with_clock_notes(request.messages)))
+
+    async def awrap_model_call(
+        self,
+        request: ModelRequest,
+        handler: Callable[[ModelRequest], Awaitable[ModelResponse]],
+    ) -> ModelResponse:
+        return await handler(request.override(messages=with_clock_notes(request.messages)))

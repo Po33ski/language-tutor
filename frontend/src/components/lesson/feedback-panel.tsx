@@ -1,5 +1,5 @@
 import { CheckIcon } from "@/components/icons";
-import type { Mistake, VocabularyItem } from "@/lib/api/client";
+import type { Mistake, VocabularyItem } from "@/lib/api/types";
 
 interface FeedbackPanelProps {
   mistakes: Mistake[];

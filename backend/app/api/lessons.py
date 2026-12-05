@@ -8,25 +8,24 @@ from pydantic import BaseModel, Field
 
 from app.api.deps import LessonsDep
 from app.api.security import CurrentUserDep, daily_quota, rate_limited
-from app.domain.lessons.models import (
-    ChatMessage,
+from app.domain.lessons.errors import (
     EmptyMessageError,
-    Lesson,
     LessonBusyError,
     LessonEndedError,
     LessonNotFoundError,
     LessonSummaryError,
-    LessonTimeUp,
-    Mistake,
-    MistakeRecorded,
     ProfileRequiredError,
+)
+from app.domain.lessons.events import (
+    LessonTimeUp,
+    MistakeRecorded,
     TurnDone,
     TurnEvent,
     TurnFailed,
     TutorToken,
     VocabularyAdded,
-    VocabularyItem,
 )
+from app.domain.lessons.models import ChatMessage, Lesson, Mistake, VocabularyItem
 from app.domain.moderation.policy import BLOCKED_MESSAGES
 
 logger = logging.getLogger(__name__)

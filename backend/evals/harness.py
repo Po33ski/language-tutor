@@ -9,7 +9,7 @@ from langchain_core.messages import AIMessage
 
 from app.config import Settings
 from app.domain.learners.models import ProfileCreate
-from app.domain.lessons.models import LessonTimeUp, TurnFailed
+from app.domain.lessons.events import LessonTimeUp, TurnFailed
 from app.domain.lessons.service import LessonService
 from app.infra.agent.graph import build_tutor_agent
 from app.infra.agent.prompts import build_system_prompt

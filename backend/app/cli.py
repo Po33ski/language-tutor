@@ -19,7 +19,8 @@ from datetime import datetime
 from langgraph.store.sqlite.aio import AsyncSqliteStore
 
 from app.config import Settings
-from app.domain.accounts.models import ProfileTakenError, User, normalize_email
+from app.domain.accounts.errors import ProfileTakenError
+from app.domain.accounts.models import User, normalize_email
 from app.domain.learners.models import Profile
 from app.domain.ports import LearnerMemory
 from app.infra.persistence.learner_memory import LearnerMemoryStore

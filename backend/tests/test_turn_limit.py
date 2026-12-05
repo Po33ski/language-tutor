@@ -7,7 +7,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from app.config import Settings
 from app.domain.learners.models import ProfileCreate
-from app.domain.lessons.models import TurnDone, TurnFailed
+from app.domain.lessons.events import TurnDone, TurnFailed
 from app.domain.lessons.service import LessonService
 from app.infra.agent.compaction import LessonCompaction
 from app.infra.agent.graph import build_tutor_agent

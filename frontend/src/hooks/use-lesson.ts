@@ -3,15 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useSpeaker } from "@/hooks/use-speaker";
-import {
-  api,
-  ApiError,
-  streamTutorTurn,
-  type ChatMessage,
-  type Lesson,
-  type Mistake,
-  type VocabularyItem,
-} from "@/lib/api/client";
+import { api, ApiError } from "@/lib/api/client";
+import { streamTutorTurn } from "@/lib/api/stream";
+import type { ChatMessage, Lesson, Mistake, VocabularyItem } from "@/lib/api/types";
 import { takeSentences } from "@/lib/sentences";
 import { useVoiceEnabled } from "@/lib/voice-settings";
 

@@ -5,13 +5,8 @@ import { useState } from "react";
 import { CloseIcon } from "@/components/icons";
 import { buttonPrimary, errorText, fieldLabel, hint, input } from "@/components/ui";
 import { ANSWER_PAUSES, DEFAULT_ANSWER_PAUSE } from "@/lib/answer-pause";
-import {
-  ApiError,
-  type EnglishLevel,
-  type LessonMode,
-  type Profile,
-  type ProfileCreate,
-} from "@/lib/api/client";
+import { ApiError } from "@/lib/api/client";
+import type { EnglishLevel, LessonMode, Profile, ProfileCreate } from "@/lib/api/types";
 
 const LEVELS: { value: EnglishLevel; label: string }[] = [
   { value: "A1", label: "Beginner" },

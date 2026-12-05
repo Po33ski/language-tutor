@@ -7,12 +7,10 @@ against passwords known from data breaches.
 
 import unicodedata
 
+from app.domain.accounts.errors import PasswordPolicyError
+
 MIN_LENGTH = 15
 MAX_LENGTH = 128
-
-
-class PasswordPolicyError(ValueError):
-    """The password is not allowed; the message can be shown to the user."""
 
 
 def normalize(password: str) -> str:

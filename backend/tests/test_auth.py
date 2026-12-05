@@ -8,7 +8,8 @@ from langchain_core.messages import AIMessage
 from langgraph.store.sqlite.aio import AsyncSqliteStore
 
 from app import cli
-from app.domain.accounts.passwords import PasswordPolicyError, check_policy
+from app.domain.accounts.errors import PasswordPolicyError
+from app.domain.accounts.passwords import check_policy
 from app.domain.learners.models import ProfileCreate
 from app.infra.persistence import users as store_module
 from app.infra.persistence.learner_memory import LearnerMemoryStore
@@ -263,8 +264,8 @@ def test_cli_claim_profile_and_reset_password(tmp_path, capsys) -> None:
             user = await users.create_user("anna@example.com", hash_password(STRONG_PASSWORD))
 
             await cli.claim_profile(users, memory, "Anna@example.com", None, force=False)
-            linked = await users.get_user(user.id)
-            assert linked.profile_id == recent.id  # the most recently used profile
+            linked = await users.get_credentials(user.email)
+            assert linked.user.profile_id == recent.id  # the most recently used profile
             assert older.id not in await users.linked_profile_ids()
 
             session = await users.create_session(user.id)

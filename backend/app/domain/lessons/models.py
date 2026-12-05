@@ -1,4 +1,4 @@
-"""Lessons: what is stored about them and what happens during a tutor turn."""
+"""Lessons: what is stored about them and what a lesson's conversation holds."""
 
 from dataclasses import dataclass
 from datetime import datetime
@@ -8,7 +8,7 @@ from typing import Literal, TypedDict
 from pydantic import BaseModel, Field
 
 from app.domain.learners.models import DEFAULT_ANSWER_PAUSE_SECONDS, LessonMode, Profile
-from app.domain.moderation.policy import ModerationVerdict
+from app.domain.moderation.models import ModerationVerdict
 
 
 class Mistake(TypedDict):
@@ -104,67 +104,3 @@ class TurnRequest:
 
     lesson: Lesson
     blocked: ModerationVerdict | None = None
-
-
-# --- What happens during a turn --------------------------------------------------
-
-
-@dataclass(frozen=True)
-class TutorToken:
-    text: str
-
-
-@dataclass(frozen=True)
-class MistakeRecorded:
-    mistake: Mistake
-
-
-@dataclass(frozen=True)
-class VocabularyAdded:
-    item: VocabularyItem
-
-
-@dataclass(frozen=True)
-class TurnFailed:
-    message: str
-
-
-@dataclass(frozen=True)
-class LessonTimeUp:
-    """This reply was the tutor's closing message: the lesson's time is over."""
-
-
-@dataclass(frozen=True)
-class TurnDone:
-    pass
-
-
-TutorEvent = TutorToken | MistakeRecorded | VocabularyAdded
-TurnEvent = TutorEvent | TurnFailed | LessonTimeUp | TurnDone
-
-
-# --- Errors ----------------------------------------------------------------------
-
-
-class LessonNotFoundError(Exception):
-    """No such lesson, or it belongs to someone else (the two are not told apart)."""
-
-
-class ProfileRequiredError(Exception):
-    pass
-
-
-class LessonEndedError(Exception):
-    pass
-
-
-class LessonBusyError(Exception):
-    """The tutor is still answering in this lesson."""
-
-
-class EmptyMessageError(Exception):
-    pass
-
-
-class LessonSummaryError(Exception):
-    """The lesson could not be summarized; it stays active, so ending can be retried."""

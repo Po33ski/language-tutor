@@ -1,5 +1,5 @@
 import { CheckIcon } from "@/components/icons";
-import type { LessonSummary } from "@/lib/api/client";
+import type { LessonSummary } from "@/lib/api/types";
 
 /** The tutor's wrap-up, shown at the end of the conversation. */
 export function LessonSummaryCard({ summary }: { summary: LessonSummary }) {

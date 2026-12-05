@@ -6,8 +6,9 @@ lesson state, and every later turn would fail. Like compaction and the clock not
 changes only the model's view, so it also repairs lessons that were saved that way before.
 """
 
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 
+from langchain.agents.middleware import AgentMiddleware, ModelRequest, ModelResponse
 from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
 
 INTERRUPTED = "This call was interrupted and may not have been saved. Continue the lesson."
@@ -36,3 +37,19 @@ def with_missing_tool_results(messages: Sequence[AnyMessage]) -> list[AnyMessage
             unanswered.update({call["id"]: call["name"] for call in message.tool_calls})
     answer_open_calls()
     return result
+
+
+class MissingToolResults(AgentMiddleware):
+    """Gives the model a result for every interrupted tool call (see the module docstring)."""
+
+    def wrap_model_call(
+        self, request: ModelRequest, handler: Callable[[ModelRequest], ModelResponse]
+    ) -> ModelResponse:
+        return handler(request.override(messages=with_missing_tool_results(request.messages)))
+
+    async def awrap_model_call(
+        self,
+        request: ModelRequest,
+        handler: Callable[[ModelRequest], Awaitable[ModelResponse]],
+    ) -> ModelResponse:
+        return await handler(request.override(messages=with_missing_tool_results(request.messages)))

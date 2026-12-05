@@ -58,7 +58,7 @@ def grade_programmatic(case: Case, run: CaseRun) -> tuple[bool, bool, list[str]]
     return not format_notes, not tool_notes, format_notes + tool_notes
 
 
-def trace(case: Case, run: CaseRun) -> list[dict]:
+def trace(run: CaseRun) -> list[dict]:
     turns: list[dict] = [{"role": "system", "content": run.system_prompt}]
     for turn in run.turns:
         turns.append({"role": "user", "content": turn.learner})
@@ -101,7 +101,7 @@ async def evaluate(case, rep, model, judge, args) -> dict:
         "latency_s": round(latency, 2),
         "tool_calls": len(run.graded.tool_calls),
     }
-    return {"row": row, "trace": trace(case, run)}
+    return {"row": row, "trace": trace(run)}
 
 
 def _completed(results: Path) -> set[tuple[str, int]]:

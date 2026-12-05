@@ -1,23 +1,16 @@
+import type {
+  Account,
+  AuthResponse,
+  Lesson,
+  LessonDetail,
+  Profile,
+  ProfileCreate,
+  Progress,
+  Schemas,
+} from "@/lib/api/types";
 import { readSessionToken, setSessionToken } from "@/lib/session";
 
-import type { components } from "./schema";
-
-type Schemas = components["schemas"];
-export type Profile = Schemas["Profile"];
-export type ProfileCreate = Schemas["ProfileCreate"];
-export type Lesson = Schemas["Lesson"];
-export type LessonDetail = Schemas["LessonDetail"];
-export type ChatMessage = Schemas["ChatMessage"];
-export type Mistake = Schemas["Mistake"];
-export type VocabularyItem = Schemas["VocabularyItem"];
-export type EnglishLevel = Schemas["EnglishLevel"];
-export type LessonMode = Schemas["LessonMode"];
-export type LessonSummary = Schemas["LessonSummary"];
-export type Progress = Schemas["Progress"];
-export type Account = Schemas["Account"];
-export type AuthResponse = Schemas["AuthResponse"];
-
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export class ApiError extends Error {
   constructor(
@@ -29,7 +22,7 @@ export class ApiError extends Error {
 }
 
 /** `fetch` against the backend, with the session token attached. */
-async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+export async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   const token = readSessionToken();
   const response = await fetch(`${API_URL}/api${path}`, {
     ...init,
@@ -64,7 +57,7 @@ async function errorFrom(response: Response, fallback: string): Promise<ApiError
 }
 
 export const api = {
-  getHealth: (signal?: AbortSignal) => request<{ status: string }>("/health", { signal }),
+  getHealth: (signal?: AbortSignal) => request<Schemas["HealthResponse"]>("/health", { signal }),
 
   signUp: (email: string, password: string) =>
     request<AuthResponse>("/auth/signup", {
@@ -141,76 +134,3 @@ export const api = {
     return response.blob();
   },
 };
-
-export interface TutorTurnHandlers {
-  onToken: (text: string) => void;
-  onMistake: (mistake: Mistake) => void;
-  onVocabulary: (item: VocabularyItem) => void;
-  /** The reply was the tutor's closing message: the lesson's time is over. */
-  onTimeUp: () => void;
-  /** Moderation stopped the learner's message; the tutor never saw it. */
-  onBlocked: (message: string) => void;
-}
-
-/**
- * Runs one tutor turn and streams its server-sent events to the handlers.
- * `content: null` starts the lesson (the tutor speaks first).
- */
-export async function streamTutorTurn(
-  lessonId: string,
-  content: string | null,
-  handlers: TutorTurnHandlers,
-): Promise<void> {
-  const response = await apiFetch(`/lessons/${lessonId}/messages`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ content }),
-  });
-  if (!response.ok || !response.body) {
-    const body = await response.json().catch(() => null);
-    throw new ApiError(response.status, body?.detail ?? "The tutor could not answer.");
-  }
-
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += value;
-    let boundary = buffer.indexOf("\n\n");
-    while (boundary !== -1) {
-      handleEvent(buffer.slice(0, boundary), handlers);
-      buffer = buffer.slice(boundary + 2);
-      boundary = buffer.indexOf("\n\n");
-    }
-  }
-}
-
-function handleEvent(block: string, handlers: TutorTurnHandlers): void {
-  let event = "";
-  let data = "";
-  for (const line of block.split("\n")) {
-    if (line.startsWith("event: ")) event = line.slice(7);
-    else if (line.startsWith("data: ")) data = line.slice(6);
-  }
-  const payload = data ? JSON.parse(data) : {};
-  switch (event) {
-    case "token":
-      handlers.onToken(payload.text);
-      break;
-    case "mistake":
-      handlers.onMistake(payload);
-      break;
-    case "vocabulary":
-      handlers.onVocabulary(payload);
-      break;
-    case "time_up":
-      handlers.onTimeUp();
-      break;
-    case "blocked":
-      handlers.onBlocked(payload.message);
-      break;
-    case "error":
-      throw new ApiError(500, payload.message);
-  }
-}

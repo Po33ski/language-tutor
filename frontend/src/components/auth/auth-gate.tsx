@@ -15,7 +15,8 @@ import {
 import { AuthScreen } from "@/components/auth/auth-screen";
 import { Wordmark } from "@/components/brand";
 import { buttonPrimary } from "@/components/ui";
-import { api, ApiError, type Account } from "@/lib/api/client";
+import { api, ApiError } from "@/lib/api/client";
+import type { Account } from "@/lib/api/types";
 import { forgetLegacyStorage, setSessionToken, useSessionToken } from "@/lib/session";
 
 interface AccountContextValue {

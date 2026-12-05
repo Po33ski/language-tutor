@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { useHandsFree, type ListeningStatus } from "@/hooks/use-hands-free";
+import { usePageVisible } from "@/hooks/use-page-visible";
 import { api } from "@/lib/api/client";
 
 interface LiveListeningOptions {
@@ -105,17 +106,4 @@ export function useLiveListening({
     transcribing,
     problem,
   };
-}
-
-function subscribeToVisibility(onChange: () => void) {
-  document.addEventListener("visibilitychange", onChange);
-  return () => document.removeEventListener("visibilitychange", onChange);
-}
-
-function usePageVisible(): boolean {
-  return useSyncExternalStore(
-    subscribeToVisibility,
-    () => document.visibilityState === "visible",
-    () => true,
-  );
 }
