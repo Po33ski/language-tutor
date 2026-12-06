@@ -171,7 +171,7 @@ These two are `TypedDict`s rather than Pydantic classes, because they are part o
 |---|---|
 | `Progress` | `text` (cumulative description of the learner), `updated_at` |
 | `TranscriptionResponse` | `text` (the recognized speech) |
-| `SynthesisRequest` | `text` to read aloud (1–4000 chars) |
+| `SynthesisRequest` | `text` to read aloud (1–1000 chars, one sentence or a piece of one) |
 | `HealthResponse` | `status` |
 
 ### How it fits together

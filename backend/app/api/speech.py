@@ -18,13 +18,18 @@ router = APIRouter(prefix="/speech", tags=["speech"], dependencies=[Depends(get_
 # ~10 minutes of compressed browser audio; far more than one spoken answer.
 MAX_AUDIO_BYTES = 10 * 1024 * 1024
 
+# The browser sends one sentence per request; 1000 characters is about a minute of speech.
+# A low limit keeps one account from tying up the shared synthesis queue with long texts.
+# The frontend mirrors it (`MAX_SPEECH_CHARS` in `lib/sentences.ts`).
+MAX_SYNTHESIS_CHARS = 1000
+
 
 class TranscriptionResponse(BaseModel):
     text: str
 
 
 class SynthesisRequest(BaseModel):
-    text: str = Field(min_length=1, max_length=4000)
+    text: str = Field(min_length=1, max_length=MAX_SYNTHESIS_CHARS)
 
 
 @router.post(
