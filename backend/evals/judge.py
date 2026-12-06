@@ -40,9 +40,30 @@ def build_judge(model_id: str, api_key: str) -> BaseChatModel:
     )
 
 
+def _earlier_lessons(case: Case) -> str:
+    if not case.history:
+        return ""
+    lines = [
+        f"- Practiced: {'; '.join(summary.practiced)}. "
+        f"Recurring mistakes: {'; '.join(summary.recurring_mistakes) or 'none'}."
+        for summary in case.history
+    ]
+    return "Earlier lessons on this topic (oldest first):\n" + "\n".join(lines) + "\n\n"
+
+
 def _judge_prompt(case: Case, run: CaseRun) -> str:
-    history = "\n".join(f"Learner: {turn.learner}\nTutor: {turn.reply}" for turn in run.turns[:-1])
     final = run.graded
+    if not run.turns:
+        history = "(none: this is the tutor's opening message)"
+        learner = "(none: the lesson has just started)"
+    else:
+        lines = [f"Learner: {turn.learner}\nTutor: {turn.reply}" for turn in run.turns[:-1]]
+        # The opening matters when it offered a review of earlier lessons. Other cases keep
+        # the judge input their baseline was graded with.
+        if case.history and run.opening is not None:
+            lines.insert(0, f"Tutor: {run.opening.reply}")
+        history = "\n".join(lines) or "(only the tutor's greeting)"
+        learner = final.learner
     tools = [{"tool": call.name, "args": call.args} for call in final.tool_calls]
     criteria = "\n".join(f"{i}. {text}" for i, text in enumerate(case.criteria, 1))
     return f"""<lesson>
@@ -50,11 +71,11 @@ Learner level (CEFR): {case.level}
 Lesson topic: {case.topic}
 Time: {case.elapsed_minutes:g} of {case.minutes} minutes used
 
-Earlier conversation:
-{history or "(only the tutor's greeting)"}
+{_earlier_lessons(case)}Earlier conversation:
+{history}
 
 Learner's last message:
-{final.learner}
+{learner}
 
 Tools the tutor called for this message:
 {json.dumps(tools, ensure_ascii=False)}

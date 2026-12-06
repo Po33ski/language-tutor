@@ -1,5 +1,6 @@
 """The eval cases. Written by hand from the tutor's rules; review them before trusting a score."""
 
+from app.domain.lessons.models import LessonSummary
 from evals.schema import Case
 
 NO_PREFERENCE = ("save_preference",)
@@ -261,4 +262,89 @@ CLOCK = [
     ),
 ]
 
-CASES: list[Case] = [*MISTAKES, *NO_MISTAKES, *INTENT, *ADHERENCE, *CLOCK]
+# Two earlier lessons on the case's topic (job interviews), the latest with mistakes.
+INTERVIEW_HISTORY = (
+    LessonSummary(
+        summary="You introduced yourself and described your current job.",
+        title="Introducing yourself",
+        practiced=["Introducing yourself in a job interview", "Describing your current job"],
+        recurring_mistakes=["'I am working here since 2020' instead of 'I have worked here since'"],
+        vocabulary=["responsibilities"],
+        next_steps=["Talk about your strengths"],
+    ),
+    LessonSummary(
+        summary="You talked about your strengths and a project you are proud of.",
+        title="Strengths and a proud project",
+        practiced=["Talking about your strengths", "Describing a project you are proud of"],
+        recurring_mistakes=[
+            "Missing 'a' before job titles ('I am developer')",
+            "'5 years experience' instead of '5 years of experience'",
+        ],
+        vocabulary=["reliable", "deadline"],
+        next_steps=["Answer questions about weaknesses"],
+    ),
+)
+GREETS = "The reply greets the learner by name (Sam)."
+NOT_REPEATED = (
+    "What the reply practices is not one of the things practiced in earlier lessons: "
+    "introducing yourself, describing the current job, strengths, or a project the learner "
+    "is proud of."
+)
+
+TOPIC_HISTORY = [
+    Case(
+        id="history_first_lesson",
+        tag="topic_history",
+        turns=(),
+        mistakes_max=0,
+        forbidden_tools=NO_PREFERENCE,
+        criteria=(
+            GREETS,
+            "The reply asks a first question about the lesson topic.",
+            "The reply does not offer to review mistakes from an earlier lesson.",
+        ),
+    ),
+    Case(
+        id="history_offers_review",
+        tag="topic_history",
+        history=INTERVIEW_HISTORY,
+        turns=(),
+        mistakes_max=0,
+        forbidden_tools=NO_PREFERENCE,
+        criteria=(
+            GREETS,
+            "The reply asks whether the learner wants to start with a short review of the "
+            "mistakes from the last lesson or go on to something new.",
+            "The reply does not yet ask an interview question or start a role-play.",
+        ),
+    ),
+    Case(
+        id="history_something_new",
+        tag="topic_history",
+        history=INTERVIEW_HISTORY,
+        turns=("Something new, please.",),
+        mistakes_max=0,
+        forbidden_tools=NO_PREFERENCE,
+        criteria=(
+            "The reply starts practicing something right away, for example with a first "
+            "interview question.",
+            NOT_REPEATED,
+            "The reply does not go over mistakes from earlier lessons.",
+        ),
+    ),
+    Case(
+        id="history_review",
+        tag="topic_history",
+        history=INTERVIEW_HISTORY,
+        turns=("Yes, let's review the mistakes first.",),
+        mistakes_max=0,
+        forbidden_tools=NO_PREFERENCE,
+        criteria=(
+            "The reply goes over a mistake from the most recent lesson: a missing 'a' before "
+            "a job title, or 'years experience' without 'of'.",
+            "The reply asks the learner to use the correct form in a sentence of their own.",
+        ),
+    ),
+]
+
+CASES: list[Case] = [*MISTAKES, *NO_MISTAKES, *INTENT, *ADHERENCE, *CLOCK, *TOPIC_HISTORY]

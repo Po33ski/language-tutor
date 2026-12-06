@@ -17,11 +17,22 @@ from app.domain.lessons.errors import (
     ProfileRequiredError,
 )
 from app.domain.lessons.events import LessonTimeUp, TurnDone, TurnEvent, TurnFailed
-from app.domain.lessons.models import Lesson, LessonContext, LessonStatus, LessonView, TurnRequest
+from app.domain.lessons.models import (
+    Lesson,
+    LessonContext,
+    LessonStatus,
+    LessonSummary,
+    LessonView,
+    TurnRequest,
+)
+from app.domain.lessons.topics import clean_topic, lessons_on_topic
 from app.domain.lessons.transcript import lesson_transcript
 from app.domain.ports import LearnerMemory, Moderator, Summarizer, Tutor
 
 logger = logging.getLogger(__name__)
+
+# How many earlier lessons on a topic the tutor sees in its "Already practiced" list.
+PRACTICED_LESSONS_LIMIT = 20
 
 
 def _now() -> datetime:
@@ -32,6 +43,17 @@ def _clock(lesson: Lesson) -> LessonClock | None:
     if lesson.duration_minutes is None:
         return None
     return LessonClock.at(lesson.created_at, lesson.duration_minutes, _now())
+
+
+def _summary_entry(lesson: Lesson, summary: LessonSummary) -> dict:
+    """An earlier lesson's summary, ready for the tutor's prompt."""
+    return {"topic": lesson.topic, "date": lesson.created_at.date().isoformat()} | (
+        summary.model_dump()
+    )
+
+
+def _practiced_entry(lesson: Lesson, summary: LessonSummary) -> dict:
+    return {"date": lesson.created_at.date().isoformat(), "practiced": summary.practiced}
 
 
 class LessonService:
@@ -52,11 +74,18 @@ class LessonService:
         self._locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
     async def create(self, profile_id: str, topic: str | None) -> Lesson:
-        """A new lesson; its topic defaults to the profile's main topic."""
+        """A new lesson; its topic defaults to the profile's main topic.
+
+        A topic practiced before keeps the spelling of its latest lesson, so all lessons on
+        one topic carry the same name.
+        """
         profile = await self._memory.get_profile(profile_id)
         if profile is None:
             raise ProfileRequiredError
-        topic = (topic or "").strip() or profile.main_topic
+        topic = clean_topic(topic or "") or clean_topic(profile.main_topic)
+        earlier = lessons_on_topic(await self._memory.list_lessons(profile.id), topic)
+        if earlier:
+            topic = earlier[0].topic
         return await self._memory.create_lesson(
             profile.id,
             topic,
@@ -144,19 +173,29 @@ class LessonService:
             yield TurnDone()
 
     async def _context(self, lesson: Lesson) -> LessonContext:
-        """Learner context copied from long-term memory into the lesson at its start."""
+        """Learner context copied from long-term memory into the lesson at its start.
+
+        The profile and the progress text are the learner's; earlier lessons come from this
+        lesson's topic only, because each topic has its own history.
+        """
         profile = await self._memory.get_profile(lesson.user_id)
         progress = await self._memory.get_progress(lesson.user_id)
+        lessons = await self._memory.list_lessons(lesson.user_id)  # newest first
+        earlier = [
+            (other, other.summary)
+            for other in lessons_on_topic(lessons, lesson.topic)
+            if other.summary is not None and other.id != lesson.id
+        ][:PRACTICED_LESSONS_LIMIT]
+        recent = earlier[: self._recent_summaries_count]
         return LessonContext(
             user_id=lesson.user_id,
             profile=profile,
             topic=lesson.topic,
             progress=progress.text if progress else "",
-            previous_summaries=await self._memory.recent_summaries(
-                lesson.user_id, self._recent_summaries_count
-            ),
+            previous_summaries=[_summary_entry(*entry) for entry in reversed(recent)],
             lesson_minutes=lesson.duration_minutes,
             mode=lesson.mode,
+            practiced_before=[_practiced_entry(*entry) for entry in reversed(earlier)],
         )
 
     # --- Ending ------------------------------------------------------------------

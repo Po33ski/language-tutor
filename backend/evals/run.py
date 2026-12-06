@@ -60,6 +60,8 @@ def grade_programmatic(case: Case, run: CaseRun) -> tuple[bool, bool, list[str]]
 
 def trace(run: CaseRun) -> list[dict]:
     turns: list[dict] = [{"role": "system", "content": run.system_prompt}]
+    if run.opening is not None:
+        turns.append({"role": "assistant", "content": run.opening.reply})
     for turn in run.turns:
         turns.append({"role": "user", "content": turn.learner})
         for call in turn.tool_calls:
@@ -83,7 +85,7 @@ async def evaluate(case, rep, model, judge, args) -> dict:
     row = {
         "prompt_id": case.id,
         "rep": rep,
-        "prompt": "\n".join(case.turns),
+        "prompt": "\n".join(case.turns) or "(lesson start)",
         "tags": [case.tag, case.level],
         "status": "truncated" if truncated else "ok",
         "stop_reason": run.stop_reason,
@@ -197,8 +199,20 @@ def export_cases(path: Path) -> None:
         )
     lines.append("")
     for case in CASES:
-        lines += [f"## `{case.id}`", "", "Learner:", ""]
-        lines += [f"> {text}" for text in case.turns]
+        lines += [f"## `{case.id}`", ""]
+        if case.history:
+            lines += ["Earlier lessons on the topic:", ""]
+            lines += [
+                f"- {summary.title}; recurring mistakes: "
+                f"{'; '.join(summary.recurring_mistakes) or 'none'}"
+                for summary in case.history
+            ]
+            lines.append("")
+        if case.turns:
+            lines += ["Learner:", ""]
+            lines += [f"> {text}" for text in case.turns]
+        else:
+            lines.append("Graded: the tutor's opening message.")
         lines += ["", "The judge checks:", ""]
         lines += [f"- {criterion}" for criterion in case.criteria]
         if case.corrected_any:

@@ -128,15 +128,6 @@ class LearnerMemoryStore:
     async def delete_lesson(self, lesson_id: str) -> None:
         await self._store.adelete(LESSONS_NS, lesson_id)
 
-    async def recent_summaries(self, user_id: str, count: int) -> list[dict]:
-        """The `count` most recent lesson summaries, oldest first (prompt-ready dicts)."""
-        lessons = [lesson for lesson in await self.list_lessons(user_id) if lesson.summary]
-        return [
-            {"topic": lesson.topic, "date": lesson.created_at.date().isoformat()}
-            | lesson.summary.model_dump()
-            for lesson in reversed(lessons[:count])
-        ]
-
     # --- Progress profile -----------------------------------------------------------
 
     async def get_progress(self, user_id: str) -> Progress | None:

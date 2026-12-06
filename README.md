@@ -78,8 +78,8 @@ One learner profile per account.
 
 | Endpoint | Request | Response | What it does |
 |---|---|---|---|
-| `POST /api/lessons` | `LessonCreate` | `Lesson` (201) | Creates a lesson. Without a topic, the profile's main topic is used. |
-| `GET /api/lessons` | – | list of `Lesson` | The account's lessons, newest first. |
+| `POST /api/lessons` | `LessonCreate` | `Lesson` (201) | Creates a lesson. Without a topic, the profile's main topic is used. A topic practiced before (letter case and spacing ignored) keeps the spelling of its latest lesson, so lessons on one topic share one name. |
+| `GET /api/lessons` | – | list of `Lesson` | The account's lessons, newest first. The frontend groups them by topic. |
 | `GET /api/lessons/{lesson_id}` | – | `LessonDetail` | Full lesson state (conversation, corrections, vocabulary, time left), used when a lesson page is opened or reloaded. |
 | `POST /api/lessons/{lesson_id}/messages` | `SendMessageRequest` | **SSE stream** | One conversation turn with the tutor. |
 | `POST /api/lessons/{lesson_id}/end` | – | `Lesson` | Ends the lesson: writes the summary and updates the progress profile. Safe to call twice. |
@@ -149,7 +149,7 @@ The "*Create* model + full model" pattern is common: the client sends only what 
 | `LessonCreate` | `topic` (optional); the lesson belongs to the signed-in account |
 | `Lesson` | `id`, `user_id`, `topic`, `status`, `created_at` (the lesson clock starts here), `duration_minutes` (copied from the profile; `null` for older lessons), `mode` (copied from the profile; fixed for the lesson; `classic` for older lessons), `answer_pause_seconds` (copied from the profile; 5 for older lessons), `ended_at`, `summary` |
 | `LessonStatus` | `active` (in progress), `summarized` (ended with a summary), `discarded` (ended before the learner wrote anything) |
-| `LessonSummary` | `summary` (2–3 sentences), `practiced`, `recurring_mistakes`, `vocabulary`, `next_steps` |
+| `LessonSummary` | `summary` (2–3 sentences), `title` (2–6 words; empty for summaries written before titles existed), `practiced`, `recurring_mistakes`, `vocabulary`, `next_steps` (ideas for the next lesson on the topic) |
 | `LessonDetail` | `lesson`, `messages`, `mistakes`, `vocabulary`, `time_left_seconds` (counted by the server; `null` for ended or untimed lessons) |
 | `ChatMessage` | `role` (`user` / `assistant`), `content`: the visible conversation, without internal messages |
 | `SendMessageRequest` | `content`: the message (max 4000 chars), or `null` to start the lesson |
