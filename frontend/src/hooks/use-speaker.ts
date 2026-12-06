@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "@/lib/api/client";
-import { splitSentences } from "@/lib/sentences";
+import { speechChunks, splitSentences } from "@/lib/sentences";
 import { markTutorAudioLocked, tutorAudio, unlockTutorAudio } from "@/lib/tutor-audio";
 
 /** A reply read aloud while it is still being written, one sentence at a time. */
@@ -93,37 +93,43 @@ export function useSpeaker() {
       if (refusedAt !== null) setUnheard(sentences.slice(refusedAt).join(" "));
     };
 
+    /** Synthesizes and plays one piece of text after the pieces queued before it. */
+    const queue = (piece: string) => {
+      const index = sentences.push(piece) - 1;
+      // Playback was refused: what comes next waits for the tap, unsynthesized.
+      if (refusedAt !== null) {
+        keepUnheard();
+        return;
+      }
+      const clip = synthesis
+        .then(() => (isCurrent() && refusedAt === null ? api.synthesizeSpeech(piece) : null))
+        .catch(() => null); // a failed piece is skipped
+      synthesis = clip;
+      playback = playback.then(async () => {
+        const blob = await clip;
+        if (!blob || !isCurrent() || refusedAt !== null) return;
+        try {
+          await playClip(blob);
+        } catch (error) {
+          if (!isCurrent()) return; // stopped while starting
+          releaseClip();
+          if (error instanceof DOMException && error.name === "NotAllowedError") {
+            // The browser wants a tap first. Keep the rest of the text for that tap.
+            markTutorAudioLocked();
+            refusedAt = index;
+            setPlaying(false);
+            keepUnheard();
+          }
+          // Anything else (a clip that cannot be decoded) skips this piece only.
+        }
+      });
+    };
+
     return {
       push(sentence) {
-        if (!isCurrent() || !sentence.trim()) return;
-        const index = sentences.push(sentence) - 1;
-        // Playback was refused: what comes next waits for the tap, unsynthesized.
-        if (refusedAt !== null) {
-          keepUnheard();
-          return;
-        }
-        const clip = synthesis
-          .then(() => (isCurrent() && refusedAt === null ? api.synthesizeSpeech(sentence) : null))
-          .catch(() => null); // a failed sentence is skipped
-        synthesis = clip;
-        playback = playback.then(async () => {
-          const blob = await clip;
-          if (!blob || !isCurrent() || refusedAt !== null) return;
-          try {
-            await playClip(blob);
-          } catch (error) {
-            if (!isCurrent()) return; // stopped while starting
-            releaseClip();
-            if (error instanceof DOMException && error.name === "NotAllowedError") {
-              // The browser wants a tap first. Keep the rest of the text for that tap.
-              markTutorAudioLocked();
-              refusedAt = index;
-              setPlaying(false);
-              keepUnheard();
-            }
-            // Anything else (a clip that cannot be decoded) skips this sentence only.
-          }
-        });
+        if (!isCurrent()) return;
+        // An overlong "sentence" (no punctuation) would exceed the request limit.
+        for (const chunk of speechChunks(sentence)) queue(chunk);
       },
       finish(text) {
         if (!isCurrent()) return;

@@ -1,3 +1,6 @@
+from app.api.speech import MAX_SYNTHESIS_CHARS
+
+
 def test_transcribe(make_client) -> None:
     client = make_client([])
     response = client.post(
@@ -21,6 +24,14 @@ def test_synthesize_returns_wav(make_client) -> None:
     assert response.status_code == 200
     assert response.headers["content-type"] == "audio/wav"
     assert response.content == b"RIFFHello Anna!"
+
+
+def test_synthesize_accepts_only_sentence_length_text(make_client) -> None:
+    client = make_client([])
+    limit = MAX_SYNTHESIS_CHARS
+    assert client.post("/api/speech/synthesize", json={"text": "a" * limit}).status_code == 200
+    too_long = client.post("/api/speech/synthesize", json={"text": "a" * (limit + 1)})
+    assert too_long.status_code == 422
 
 
 def test_speech_errors_are_reported(make_client, speech) -> None:

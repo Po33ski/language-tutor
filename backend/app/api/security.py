@@ -86,7 +86,7 @@ def daily_quota(kind: str) -> Callable:
 class HostedSpeechBudget:
     """The daily character budget for the paid speech engine, per account and app-wide.
 
-    One account could otherwise send 30 requests of 4000 characters a minute all day.
+    One account could otherwise send 30 requests of 1000 characters a minute all day.
     """
 
     KIND = "hosted_tts_chars"

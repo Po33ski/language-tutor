@@ -26,6 +26,26 @@ export function takeSentences(text: string): { sentences: string[]; rest: string
   return { sentences, rest: text.slice(start) };
 }
 
+/** The most text one synthesis request may carry (the backend's `MAX_SYNTHESIS_CHARS`). */
+export const MAX_SPEECH_CHARS = 1000;
+
+/**
+ * Cuts text into pieces short enough for one synthesis request, at a space where
+ * possible. A normal sentence comes back whole; blank text gives no pieces.
+ */
+export function speechChunks(text: string): string[] {
+  const chunks: string[] = [];
+  let rest = text.trim();
+  while (rest.length > MAX_SPEECH_CHARS) {
+    const space = rest.lastIndexOf(" ", MAX_SPEECH_CHARS);
+    const cut = space > 0 ? space : MAX_SPEECH_CHARS;
+    chunks.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  if (rest) chunks.push(rest);
+  return chunks;
+}
+
 /** All sentences of a finished text, including a last one without final punctuation. */
 export function splitSentences(text: string): string[] {
   const { sentences, rest } = takeSentences(text);
