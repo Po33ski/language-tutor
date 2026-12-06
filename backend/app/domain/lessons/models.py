@@ -1,11 +1,11 @@
 """Lessons: what is stored about them and what a lesson's conversation holds."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 from typing import Literal, TypedDict
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.domain.learners.models import DEFAULT_ANSWER_PAUSE_SECONDS, LessonMode, Profile
 from app.domain.moderation.models import ModerationVerdict
@@ -39,10 +39,29 @@ class LessonSummary(BaseModel):
     """Structured summary of one finished lesson."""
 
     summary: str = Field(description="2-3 sentences describing the lesson.")
+    title: str = Field(
+        description=(
+            "A short name for what this lesson practiced, 2-6 words, "
+            "e.g. 'Talking about salary expectations'."
+        )
+    )
     practiced: list[str] = Field(description="Skills and situations practiced.")
     recurring_mistakes: list[str] = Field(description="Mistakes the learner made repeatedly.")
     vocabulary: list[str] = Field(description="New words and phrases introduced.")
-    next_steps: list[str] = Field(description="Recommendations for the next lesson.")
+    next_steps: list[str] = Field(
+        description=(
+            "Ideas for the next lesson on this topic: situations or questions not practiced "
+            "yet, and at most one skill to keep practicing."
+        )
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _untitled(cls, data: object) -> object:
+        """Summaries saved before lessons had a title get an empty one."""
+        if isinstance(data, dict) and "title" not in data:
+            return {**data, "title": ""}
+        return data
 
 
 class Lesson(BaseModel):
@@ -70,9 +89,12 @@ class LessonContext:
     profile: Profile | None
     topic: str
     progress: str
+    # Earlier lessons on the same topic only, oldest first: the most recent summaries in
+    # full, and what each lesson practiced.
     previous_summaries: list[dict]
     lesson_minutes: int | None
     mode: LessonMode = LessonMode.CLASSIC
+    practiced_before: list[dict] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

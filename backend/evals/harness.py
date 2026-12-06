@@ -10,6 +10,7 @@ from langchain_core.messages import AIMessage
 from app.config import Settings
 from app.domain.learners.models import ProfileCreate
 from app.domain.lessons.events import LessonTimeUp, TurnFailed
+from app.domain.lessons.models import LessonStatus
 from app.domain.lessons.service import LessonService
 from app.infra.agent.graph import build_tutor_agent
 from app.infra.agent.prompts import build_system_prompt
@@ -67,6 +68,14 @@ async def _run(case: Case, model: BaseChatModel, persistence) -> CaseRun:
             lesson_minutes=case.minutes,
         )
     )
+    # Earlier lessons on the topic, a week apart, the latest one a week ago.
+    for weeks_ago, summary in enumerate(reversed(case.history), start=1):
+        earlier = await memory.create_lesson(profile.id, case.topic, case.minutes)
+        earlier.created_at = datetime.now(UTC) - timedelta(weeks=weeks_ago)
+        earlier.ended_at = earlier.created_at + timedelta(minutes=case.minutes)
+        earlier.status = LessonStatus.SUMMARIZED
+        earlier.summary = summary
+        await memory.save_lesson(earlier)
     lesson = await memory.create_lesson(profile.id, case.topic, case.minutes)
 
     async def turn(content: str | None) -> bool:
@@ -78,27 +87,31 @@ async def _run(case: Case, model: BaseChatModel, persistence) -> CaseRun:
         return time_up
 
     config = thread_config(lesson.id)
+    seen = 0
+
+    async def new_turn(learner: str) -> Turn:
+        nonlocal seen
+        messages = (await graph.aget_state(config)).values["messages"]
+        new = [m for m in messages[seen:] if isinstance(m, AIMessage)]
+        seen = len(messages)
+        return Turn(
+            learner=learner,
+            reply="".join(m.text for m in new),
+            tool_calls=tuple(
+                ToolCall(call["name"], dict(call["args"])) for m in new for call in m.tool_calls
+            ),
+        )
+
     await turn(None)
+    opening = await new_turn("")
     # The clock counts from the lesson's start, so moving the start moves the clock.
     lesson.created_at = datetime.now(UTC) - timedelta(minutes=case.elapsed_minutes)
 
     turns: list[Turn] = []
     time_up = False
-    seen = len((await graph.aget_state(config)).values["messages"])
     for text in case.turns:
         time_up = await turn(text)
-        messages = (await graph.aget_state(config)).values["messages"]
-        new = [m for m in messages[seen:] if isinstance(m, AIMessage)]
-        seen = len(messages)
-        turns.append(
-            Turn(
-                learner=text,
-                reply="".join(m.text for m in new),
-                tool_calls=tuple(
-                    ToolCall(call["name"], dict(call["args"])) for m in new for call in m.tool_calls
-                ),
-            )
-        )
+        turns.append(await new_turn(text))
 
     state = await graph.aget_state(config)
     answers = [m for m in state.values["messages"] if isinstance(m, AIMessage)]
@@ -113,4 +126,5 @@ async def _run(case: Case, model: BaseChatModel, persistence) -> CaseRun:
         stop_reason=metadata.get("stop_reason"),
         model=metadata.get("model_name") or metadata.get("model"),
         usage=usage,
+        opening=opening,
     )

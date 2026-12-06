@@ -7,7 +7,8 @@ from dataclasses import replace
 import pytest
 from langchain_core.messages import AIMessage
 
-from evals.cases import CASES
+from app.infra.agent.prompts import FIRST_LESSON_START, REVIEW_OFFER_START
+from evals.cases import CASES, INTERVIEW_HISTORY
 from evals.checks import format_failures, tool_failures
 from evals.harness import run_case
 from evals.run import grade_programmatic, wilson_interval
@@ -41,9 +42,11 @@ MISTAKE = ToolCall(
 def test_cases_are_well_formed() -> None:
     ids = [case.id for case in CASES]
     assert len(ids) == len(set(ids))
-    assert all(case.turns and case.criteria for case in CASES)
+    assert all(case.criteria for case in CASES)
+    # Only the topic history cases may grade the tutor's opening message.
+    assert all(case.turns or case.tag == "topic_history" for case in CASES)
     tags = Counter(case.tag for case in CASES)
-    assert set(tags) == {"mistakes", "no_mistakes", "intent", "adherence", "clock"}
+    assert set(tags) == {"mistakes", "no_mistakes", "intent", "adherence", "clock", "topic_history"}
     # Both directions: errors to catch, and correct English to leave alone.
     assert tags["no_mistakes"] >= 5
 
@@ -168,3 +171,30 @@ def test_harness_moves_the_lesson_clock() -> None:
     run = asyncio.run(run_case(case, model))
     assert run.time_up is True
     assert model.inputs[-1][-1].content.startswith("[Lesson clock: time is up")
+
+
+def test_harness_can_grade_the_opening_after_earlier_lessons() -> None:
+    case = Case(
+        id="opening",
+        tag="topic_history",
+        turns=(),
+        criteria=("Offers a review.",),
+        history=INTERVIEW_HISTORY,
+        mistakes_max=0,
+    )
+    opening = "Hi Sam! Shall we review last lesson's mistakes, or try something new?"
+    run = asyncio.run(run_case(case, FakeTutorModel(messages=iter([AIMessage(opening)]))))
+    assert run.graded.reply == opening
+    assert run.graded.learner == ""
+    # The latest lesson comes last, and it had mistakes, so the tutor offers a review.
+    recent = run.system_prompt.split("## Recent lessons on this topic")[1]
+    assert recent.index("You introduced yourself") < recent.index("your strengths")
+    assert REVIEW_OFFER_START in run.system_prompt
+    assert grade_programmatic(case, run)[:2] == (True, True)
+
+
+def test_harness_without_history_starts_a_first_lesson() -> None:
+    model = FakeTutorModel(messages=iter([AIMessage("Hi Sam!"), AIMessage(GOOD_REPLY)]))
+    run = asyncio.run(run_case(CASE, model))
+    assert run.opening is not None and run.opening.reply == "Hi Sam!"
+    assert FIRST_LESSON_START in run.system_prompt

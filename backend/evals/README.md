@@ -15,7 +15,9 @@ They call the paid Anthropic API, so they never run in CI. `tests/test_evals.py`
 
 Asking about two things at once is allowed, for example "What is your job, and why do you like it?".
 
-The 37 cases are in `cases.py`, in five groups: `mistakes`, `no_mistakes`, `intent`, `adherence`, `clock`. `CASES.md` is a readable export. Only the reply to the last learner message is graded.
+The 41 cases are in `cases.py`, in six groups: `mistakes`, `no_mistakes`, `intent`, `adherence`, `clock`, `topic_history`. `CASES.md` is a readable export. Only the reply to the last learner message is graded; a case without learner messages grades the tutor's opening message.
+
+A `topic_history` case can give the learner earlier summarized lessons on the topic (`history`). The harness saves them a week apart before the graded lesson starts, and the judge sees what they practiced and the opening message that offered a review.
 
 Each case runs through the app's real `LessonService`, LangGraph agent, prompt and tools, on a temporary data directory. Moderation is off, because it has its own tests.
 

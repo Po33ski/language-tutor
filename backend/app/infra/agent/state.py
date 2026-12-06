@@ -21,7 +21,10 @@ class TutorState(AgentState):
     # "classic" or "live"; missing for lessons created before lessons had a mode.
     mode: NotRequired[str]
     progress: NotRequired[str]
+    # Earlier lessons on this lesson's topic only. Lessons started before topics had
+    # their own history hold the latest summaries of any topic and no `practiced_before`.
     previous_summaries: NotRequired[list[dict]]
+    practiced_before: NotRequired[list[dict]]
     mistakes: NotRequired[Annotated[list[Mistake], operator.add]]
     vocabulary: NotRequired[Annotated[list[VocabularyItem], operator.add]]
     # Long lessons: the first `compacted_messages` messages reach the model only as

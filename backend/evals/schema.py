@@ -2,10 +2,13 @@
 
 from dataclasses import dataclass, field
 
+from app.domain.lessons.models import LessonSummary
+
 
 @dataclass(frozen=True)
 class Case:
-    """One lesson situation. Only the tutor's reply to the last learner message is graded."""
+    """One lesson situation. Only the tutor's reply to the last learner message is graded;
+    a case without learner messages grades the tutor's opening message."""
 
     id: str
     tag: str
@@ -29,6 +32,8 @@ class Case:
     forbidden_tools: tuple[str, ...] = ()
     # The tutor's closing message: no question, and the lesson ends after it.
     expect_time_up: bool = False
+    # Earlier summarized lessons on the same topic, oldest first.
+    history: tuple[LessonSummary, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -46,13 +51,18 @@ class Turn:
 
 @dataclass
 class CaseRun:
+    # One per learner message; the tutor's opening message is `opening`.
     turns: list[Turn]
     system_prompt: str
     time_up: bool = False
     stop_reason: str | None = None
     model: str | None = None
     usage: dict[str, int] = field(default_factory=dict)
+    opening: Turn | None = None
 
     @property
     def graded(self) -> Turn:
-        return self.turns[-1]
+        if self.turns:
+            return self.turns[-1]
+        assert self.opening is not None
+        return self.opening

@@ -43,6 +43,7 @@ class FakeSummarizer:
         self.summarize_calls.append(kwargs)
         return LessonSummary(
             summary="You introduced yourself.",
+            title="Introducing yourself",
             practiced=["self-introduction"],
             recurring_mistakes=["present simple"],
             vocabulary=["background"],

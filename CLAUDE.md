@@ -27,6 +27,7 @@ More detail lives in other docs:
 |---|---|
 | Users | Accounts with email + password, **open signup**, **one account = one learner profile** (`users.profile_id` = the store's `user_id`). No email sending yet: no verification, password reset via an admin command. Profiles from before accounts are linked with `claim-profile`. A learner can delete their account (`/account`, confirmed with the password; the email is shown, not typed): the account and all its learning data are removed at once, with no undo. |
 | Onboarding | A form, filled once per profile: name, CEFR level (A1–C2), main topic, lesson length (5–30 min, default 15), lesson mode (Chat or Live conversation, default Chat), thinking time (5/7/10 s, default 5 s; shown only for Live conversation), goal, optional preferences. A new lesson asks only for its topic, which defaults to the main topic. The same form, prefilled, is the edit-profile page (`/profile`); it also lets the learner remove preferences the tutor saved. Changes apply from the next lesson. |
+| Topics | Lessons are grouped by topic: the lesson's `topic` text, letter case and spacing ignored, with no separate record; a new lesson on a known topic takes its latest lesson's spelling. Each topic has its own history for the tutor (the 3 latest summaries and an "Already practiced" list, from that topic only); the profile, preferences and progress text are shared by all topics. The tutor never repeats an earlier lesson unless asked: when the topic's latest lesson had recurring mistakes, it first asks whether to review them or do something new; otherwise it starts a part of the topic not practiced yet. The home screen has topic pills plus "New topic" and lists the chosen topic's lessons. Details: `docs/ARCHITECTURE.md` → Topics. |
 | Lesson | The tutor speaks first. It drives the topic with role-play, asks one question at a time and keeps replies to 2–4 sentences of plain text, because replies are read aloud. |
 | Moderation | Every learner message is checked by a local Hugging Face classifier (`unitary/unbiased-toxic-roberta`, CPU, ~30 ms) before the tutor sees it. Blocked: threats, hate, sexual messages, insults aimed at someone. Let through: frustration swearing, untargeted insults, quoted words; the tutor answers rudeness calmly. An LLM classifier is a documented alternative (better context, +0.5–1 s per message). Details: `docs/ARCHITECTURE.md` → Moderation. |
 | Lesson length | A countdown in the lesson header (wall clock from `Lesson.created_at`, no pause). The tutor knows the time: it wraps up in the last 20% (1–3 min); after the time is over, its next reply is a goodbye and the lesson ends by itself (summary). A silent learner is not interrupted: the page shows "Time's up" with "End lesson now". Details: `docs/ARCHITECTURE.md` → Lesson length. |
@@ -81,7 +82,8 @@ Three layers, with dependencies pointing inward: `api` → `domain` ← `infra`.
 | `domain/lessons/events.py` | Turn events: `TutorToken`, `MistakeRecorded`, `VocabularyAdded`, `TurnFailed`, `LessonTimeUp`, `TurnDone` (`TutorEvent`, `TurnEvent`) |
 | `domain/lessons/errors.py` | Lesson errors (`LessonNotFoundError`, `LessonBusyError`, …), mapped to status codes by `api/lessons.py` |
 | `domain/lessons/transcript.py` | `format_transcript`, `lesson_transcript`: a conversation as plain text for the summaries |
-| `domain/lessons/service.py` | `LessonService`: create, view, `request_turn` (ownership, 409 cases, moderation), `run_turn` (per-lesson lock, clock), `end` (idempotent; discards a lesson with no learner messages), `end_stale`, `delete_learner_data` (all locks first; 409 while a lesson is running); `_context` copies long-term memory into a new lesson |
+| `domain/lessons/topics.py` | `topic_key` (case and spacing ignored), `clean_topic`, `lessons_on_topic` |
+| `domain/lessons/service.py` | `LessonService`: create (a known topic keeps its spelling), view, `request_turn` (ownership, 409 cases, moderation), `run_turn` (per-lesson lock, clock), `end` (idempotent; discards a lesson with no learner messages), `end_stale`, `delete_learner_data` (all locks first; 409 while a lesson is running); `_context` copies long-term memory into a new lesson (earlier lessons from the same topic only) |
 | `domain/lessons/clock.py` | `LessonClock` (phases `on_track` / `wrap_up` / `time_up`, the clock note) |
 | `domain/learners/models.py` | `Profile`, `ProfileCreate`, `Progress`, `EnglishLevel`, `LessonMode`, lesson length limits |
 | `domain/accounts/` | `models.py` (`User`, `UserCredentials`), `errors.py` (account errors, `PasswordPolicyError`), `passwords.py` (NIST policy), `service.py` (`AccountService`: register, verify credentials, change password, delete) |
@@ -111,7 +113,7 @@ Three layers, with dependencies pointing inward: `api` → `domain` ← `infra`.
 | Long-term: lesson | store | `("lessons",)` / `lesson_id` | `user_id`, `topic`, `status` (`active` / `summarized` / `discarded`), `mode` (`classic` / `live`), dates, `summary` |
 | Long-term: progress | store | `("users", user_id)` / `"progress"` | A cumulative learner description, rewritten by Haiku after each lesson |
 
-- **Reads:** when a lesson starts (`content: null`), `LessonService._context` copies the profile, the progress text and the 3 most recent summaries into the lesson state. The agent never searches the store mid-lesson.
+- **Reads:** when a lesson starts (`content: null`), `LessonService._context` copies the profile, the progress text, the 3 most recent summaries of lessons on the same topic and what up to 20 of them practiced into the lesson state. The agent never searches the store mid-lesson.
 - **Writes:**
   - The onboarding form creates the profile.
   - The `save_preference` tool writes during a lesson.
@@ -161,7 +163,7 @@ Three layers, with dependencies pointing inward: `api` → `domain` ← `infra`.
   - `FakeModerator` (blocks messages containing "BLOCK-ME"; always passed, so tests never download the real classifier);
   - the `make_client` fixture, which uses a temporary data dir and signs in a fresh account (`signed_in=False` for an anonymous client; `sign_up(client, email)` switches the client to another account). It turns the breached-password network check off.
 - The SSE token filter must accept both `AIMessageChunk` and `AIMessage`, because the fake model does not stream.
-- `backend/evals/` holds the paid evals of the tutor (37 cases; code checks plus a Haiku judge). They run the real `LessonService` and agent. `tests/test_evals.py` tests the harness with a fake model. Run them before changing the tutor's prompt, tools, model or effort. DeepEval is not used: its 4.x releases cannot be installed next to `transformers>=5.23`.
+- `backend/evals/` holds the paid evals of the tutor (41 cases; code checks plus a Haiku judge). They run the real `LessonService` and agent. `tests/test_evals.py` tests the harness with a fake model. Run them before changing the tutor's prompt, tools, model or effort. DeepEval is not used: its 4.x releases cannot be installed next to `transformers>=5.23`.
 
 ## Frontend (`frontend/`)
 
@@ -181,7 +183,8 @@ Three layers, with dependencies pointing inward: `api` → `domain` ← `infra`.
 | Path | Responsibility |
 |---|---|
 | `app/page.tsx`, `app/onboarding/page.tsx`, `app/lesson/[id]/page.tsx` | Routes: home (the account's profile, progress, lessons), onboarding form, lesson |
-| `components/home/`, `components/onboarding/` | Home screen and onboarding form |
+| `components/home/`, `components/onboarding/` | Home screen (topic pills, "New topic", the chosen topic's lessons) and onboarding form |
+| `lib/topics.ts` | `topicKey` (mirrors the backend's `topic_key`) and `groupByTopic` |
 | `components/lesson/` | `lesson-view` (calls `useLesson`, picks the view from `lesson.mode`), `classic-lesson-view` (the chat; also every ended lesson), `live-lesson-view` (the live lesson's frame; starts its `AudioContext` with `useAudioContext`, with a "Start talking" tap when the browser needs one), `live/` (its parts: `live-conversation` with the mute/type/captions controls, `voice-ring`, `live-status` with the pause choice, `captions`, `latest-correction`, `typed-answer`, `round-toggle`), `lesson-chrome` (header, notes column/sheet, `EndLessonDialog`, time-up notice, ended note), `lesson-timer` (countdown + header progress bar; re-renders only itself every second; `wrapUpSeconds` mirrors the backend rule), `message-list` (bubbles + replay), `message-composer` (textarea, Speak/Stop, Send), `feedback-panel` (corrections + vocabulary), `lesson-summary-card` |
 | `components/backend-status.tsx` | A warning on the home screen, shown only when the server cannot be reached |
 | `components/brand.tsx`, `components/icons.tsx` | The logo (`Wordmark`), the top bar of regular pages (`AppHeader`), inline SVG icons |

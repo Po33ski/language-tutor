@@ -73,6 +73,20 @@ every request: Authorization: Bearer <token> ──► SHA-256(token) looked up 
 - The same form, prefilled, is the edit-profile page (`/profile`, `PUT /api/profile`). It also lists the preferences the tutor saved during lessons, so the learner can remove them. Changes apply from the next lesson.
 - Starting a new lesson only asks for the lesson topic (defaults to the main topic).
 
+## Topics
+
+Lessons are grouped by topic, and each topic has its own history.
+
+- **No topic record.** A topic is the lessons' `topic` text. Topics that differ only in letter case or spacing are the same (`topic_key` in `app/domain/lessons/topics.py`, mirrored by `topicKey` in `frontend/src/lib/topics.ts`). `LessonService.create` gives a new lesson on a known topic the spelling of its latest lesson, so a topic keeps one name. This needs no migration and no extra storage to delete with an account. Renaming or merging topics would need a topic record; that is not done.
+- **What is per topic:** the earlier lessons the tutor sees. At lesson start `LessonService._context` copies the 3 most recent summaries and what up to 20 earlier lessons practiced (`PRACTICED_LESSONS_LIMIT`), from lessons on the same topic only.
+- **What is shared:** the profile with its preferences, and the progress text. The progress text describes the learner's English (level, strengths, persistent problems, skills to work on), not lesson content, so it fits every topic.
+- **Lesson start** (`_lesson_start` in `app/infra/agent/prompts.py`, chosen in code from the topic's history):
+  - first lesson on the topic: greet and start;
+  - the latest lesson had recurring mistakes: greet and ask whether to review them first or go straight to something new; the tutor waits for the answer, and an unclear answer means something new;
+  - otherwise: greet and start a part of the topic that is not in "Already practiced".
+- **Building on earlier lessons:** the prompt calls them background, not today's plan. The tutor does not repeat an earlier scenario, role-play or question unless the learner asks, takes the topic one step further each lesson, and goes back to old mistakes only when the learner chooses a review (a repeated mistake is still corrected).
+- **Home screen:** pills for the learner's topics (most recently practiced first; the main topic is always there) and "New topic". The chosen topic's lessons are listed below it, each titled by its summary's `title`.
+
 ## Agent (LangGraph)
 
 ### Lesson state (short-term memory)
@@ -85,7 +99,8 @@ every request: Authorization: Bearer <token> ──► SHA-256(token) looked up 
 | `topic` | lesson topic |
 | `lesson_minutes` | planned length, copied from the lesson (missing for lessons from before lesson lengths) |
 | `progress` | progress profile text, loaded at lesson start |
-| `previous_summaries` | last N lesson summaries, loaded at lesson start |
+| `previous_summaries` | the last N summaries of lessons on the same topic, loaded at lesson start |
+| `practiced_before` | what up to 20 earlier lessons on the topic practiced, loaded at lesson start (missing for lessons from before topics had their own history) |
 | `mistakes` | append-only list of recorded mistakes |
 | `vocabulary` | append-only list of new vocabulary |
 
@@ -148,14 +163,15 @@ Done by the same model (Claude Haiku 5.5, effort `medium`) in `app/infra/agent/s
 - `mistakes` and `vocabulary` already recorded by the tutor's tools — the summarizer does not have to re-extract them.
 
 **Output 1 — lesson summary** (Pydantic `LessonSummary`):
-`topic`, `date`, `summary` (2–3 sentences), `practiced`, `recurring_mistakes`, `vocabulary`, `next_steps`.
+`summary` (2–3 sentences), `title` (2–6 words, shown in the lesson list), `practiced`, `recurring_mistakes`, `vocabulary`, `next_steps` (ideas for the next lesson on the topic: situations not practiced yet and at most one skill to keep practicing). The stored lesson adds `topic` and the dates. Summaries from before titles load with an empty `title`.
 
-**Output 2 — progress profile update.** A short cumulative text describing the learner (strengths, persistent problems, estimated level). After each lesson Haiku *updates* the previous version with the new summary instead of rewriting it from scratch.
+**Output 2 — progress profile update.** A short cumulative text describing the learner's English (strengths, persistent problems, estimated level, skills to work on), never lesson topics or role-plays, because every topic reads it. After each lesson Haiku *updates* the previous version with the new summary instead of rewriting it from scratch.
 
-**What the tutor sees at lesson start** (prompt size stays constant regardless of lesson count):
+**What the tutor sees at lesson start** (prompt size has an upper bound regardless of lesson count):
 - profile (name, level, preferences),
 - progress profile,
-- the 3 most recent lesson summaries.
+- the 3 most recent summaries of lessons on the same topic,
+- "Already practiced": what up to 20 earlier lessons on the topic practiced.
 
 **Implementation note:** Haiku 5.5 uses adaptive thinking by default, and Anthropic rejects forced tool use together with thinking. LangChain's default `with_structured_output` relies on forced tool use, so use the native structured output mode (`with_structured_output(..., method="json_schema")`) and cover it with a test.
 

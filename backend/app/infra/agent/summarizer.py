@@ -33,13 +33,15 @@ Transcript:
 
 PROGRESS_SYSTEM_PROMPT = """\
 You maintain a short progress profile of an English learner. The tutor reads it before \
-every lesson to adapt teaching.
+every lesson, on any of the learner's topics, to adapt teaching.
 
 Update the existing profile with what the latest lesson showed. Keep information that \
 is still true, revise what changed (e.g. a problem the learner has now overcome) and \
-add new observations. Cover: estimated current level, strengths, persistent problems \
-and what to focus on next. Write at most 120 words of plain text, no markdown. Reply \
-with the updated profile only."""
+add new observations. Describe the learner's English, not the lessons: estimated \
+current level, strengths, persistent grammar and vocabulary problems, and which \
+language skills to work on next. Do not plan topics, situations or role-plays for \
+future lessons: the tutor chooses those for each topic. Write at most 120 words of \
+plain text, no markdown. Reply with the updated profile only."""
 
 PROGRESS_USER_PROMPT = """\
 Learner: {name}, self-assessed level {level}, main topic: {main_topic}.

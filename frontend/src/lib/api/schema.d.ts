@@ -431,6 +431,11 @@ export interface components {
              */
             summary: string;
             /**
+             * Title
+             * @description A short name for what this lesson practiced, 2-6 words, e.g. 'Talking about salary expectations'.
+             */
+            title: string;
+            /**
              * Practiced
              * @description Skills and situations practiced.
              */
@@ -447,7 +452,7 @@ export interface components {
             vocabulary: string[];
             /**
              * Next Steps
-             * @description Recommendations for the next lesson.
+             * @description Ideas for the next lesson on this topic: situations or questions not practiced yet, and at most one skill to keep practicing.
              */
             next_steps: string[];
         };
